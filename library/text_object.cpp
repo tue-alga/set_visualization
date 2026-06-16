@@ -1,0 +1,40 @@
+#include "text_object.h"
+
+#include <QString>
+#include <QFont>
+#include <QFontMetricsF>
+#include <QGuiApplication>
+
+namespace cartocrow::set_visualization {
+FontSpec TextObject::defaultFont{ "Cambria", 14 };
+
+TextObject::TextObject(std::string text, FontSpec font)
+    : m_text(std::move(text)), m_font(std::move(font))
+{
+    computeLayout();
+}
+
+void TextObject::computeLayout() {
+    if (!QGuiApplication::instance()) {
+        throw std::runtime_error("QGuiApplication required for TextObject");
+    }
+
+    QFont qfont(QString::fromStdString(m_font.family));
+    qfont.setPixelSize(m_font.pixelSize);
+    qfont.setKerning(true);
+
+    QFontMetricsF metrics(qfont);
+
+    QString qtext = QString::fromStdString(m_text);
+
+    m_width = metrics.boundingRect(qtext).width();
+    m_height = metrics.height();
+    m_ascent = metrics.ascent();
+}
+
+double TextObject::width() const { return m_width; }
+double TextObject::height() const { return m_height; }
+
+const std::string& TextObject::text() const { return m_text; }
+const FontSpec& TextObject::font() const { return m_font; }
+}

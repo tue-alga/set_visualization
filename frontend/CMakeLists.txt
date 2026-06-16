@@ -2,7 +2,12 @@ set(SOURCES
     frontend.cpp
 )
 
-add_executable(template_frontend ${SOURCES})
-target_link_libraries(template_frontend template_module)
+add_executable(frontend ${SOURCES})
+target_link_libraries(frontend 
+    PUBLIC 
+    set_visualization
+)
 
-install(TARGETS template_frontend DESTINATION ${INSTALL_BINARY_DIR})
+install(TARGETS frontend DESTINATION ${INSTALL_BINARY_DIR})
+
+set(CMAKE_AUTOMOC ON)

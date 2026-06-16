@@ -12,9 +12,9 @@ set(INSTALL_SCRIPT_DIR ${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_SCRIPT_DIR})
 
 set(CARTOCROW_INSTALL_DIR "${CMAKE_INSTALL_SOURCE_DIR}/cartocrow")
 
-project(cartocrow-template-module
+project(cartocrow-set-visualization
 	VERSION 0.0.1
-	DESCRIPTION "CartoCrow template module"
+	DESCRIPTION "CartoCrow Set Visualization"
 	LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -29,6 +29,8 @@ endif()
 
 # All source files should use include paths relative to the source root
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
+
+include_directories(${CavalierContours_INCLUDE_DIR})
 
 add_subdirectory(library)
 if (NOT EMSCRIPTEN)

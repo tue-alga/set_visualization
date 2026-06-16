@@ -1,15 +1,22 @@
 set(SOURCES
-	something.cpp
+	text_object.cpp
+	read_csv.cpp
+	comed.cpp
 )
 set(HEADERS
-	something.h
+	drawable_object.h
+	set_system.h
+	text_object.h
+	read_csv.h
+	comed.h
 )
 
-add_library(template_module ${SOURCES})
-target_link_libraries(template_module
+add_library(set_visualization ${SOURCES})
+target_link_libraries(set_visualization
 	PUBLIC
 	cartocrow::core
+	cartocrow::renderer
+	cartocrow::circle_segment_helpers
 )
 
-#cartocrow_install_module(template_module)
-install(FILES ${HEADERS} DESTINATION ${CARTOCROW_INSTALL_DIR}/template_module)
+install(FILES ${HEADERS} DESTINATION ${CARTOCROW_INSTALL_DIR}/set_visualization)
