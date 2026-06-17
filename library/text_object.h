@@ -36,6 +36,10 @@ private:
 public:
     double ascent() const { return m_ascent; }
 
+    auto operator<=>(const TextObject& other) const {
+        return m_text <=> other.m_text;
+    }
+
     void draw(renderer::GeometryRenderer& renderer, Point<Inexact> pos) const override {
         using namespace renderer;
         auto& w = dynamic_cast<GeometryWidget&>(renderer);

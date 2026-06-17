@@ -62,8 +62,8 @@ struct Zone : public DrawableObject {
 		}
 
 		std::sort(elements.begin(), elements.end(), [](const auto& obj1, const auto& obj2) {
-			return obj1.text() > obj2.text();
-			});
+			return obj1 > obj2;
+		});
 
 		double zoneHeight = 0;
 		double zoneWidth = 0;

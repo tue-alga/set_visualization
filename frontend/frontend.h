@@ -7,6 +7,7 @@
 
 #include "library/set_system.h"
 #include "library/text_object.h"
+#include "library/image_object.h"
 #include "library/comed.h"
 
 using namespace cartocrow;
@@ -18,8 +19,8 @@ class Frontend : public QMainWindow {
 
 private:
 	GeometryWidget* m_renderer;
-	SetSystem<TextObject, TextObject> m_ss;
-	ComED<TextObject, TextObject> m_vis;
+	SetSystem<Base64ImageObject, TextObject> m_ss;
+	ComED<Base64ImageObject, TextObject> m_vis;
 
 public:
 	Frontend();

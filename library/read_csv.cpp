@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include <cctype>
+#include <utility>
 
 #include "read_csv.h"
 
@@ -18,7 +19,7 @@ static std::vector<std::string> parseCsvRow(const std::string& line) {
         if (c == '"') {
             inQuotes = !inQuotes;
         }
-        else if (c == ',' && !inQuotes) {
+        else if ((c == ',' || c == ';') && !inQuotes) {
             result.push_back(cur);
             cur.clear();
         }
@@ -69,6 +70,74 @@ readSetSystemCSV(const std::filesystem::path& path)
         auto eh = sys.addElement({ elementName });
 
         // memberships
+        for (size_t j = 1; j < row.size() && j <= setHandles.size(); ++j) {
+            if (!row[j].empty() && row[j][0] == '1') {
+                sys.addElementToSet(eh, setHandles[j - 1]);
+            }
+        }
+    }
+
+    return sys;
+}
+
+std::pair<std::string, std::string> splitDataUrl(const std::string& dataUrl) {
+    std::string format;
+    std::string base64;
+
+    // Expected pattern: data:image/<format>;base64,<data>
+    const std::string prefix = "data:image/";
+    const std::string separator = ";base64,";
+
+    size_t formatStart = dataUrl.find(prefix);
+    if (formatStart == std::string::npos) {
+        return { "", "" };
+    }
+    formatStart += prefix.length();
+
+    size_t formatEnd = dataUrl.find(separator, formatStart);
+    if (formatEnd == std::string::npos) {
+        return { "", "" };
+    }
+
+    format = dataUrl.substr(formatStart, formatEnd - formatStart);
+
+    size_t dataStart = formatEnd + separator.length();
+    base64 = dataUrl.substr(dataStart);
+
+    return { format, base64 };
+}
+
+SetSystem<Base64ImageObject, TextObject>
+readSetSystemCSVImages(const std::filesystem::path& path)
+{
+    std::ifstream in(path);
+    if (!in) throw std::runtime_error("Cannot open file");
+
+    SetSystem<Base64ImageObject, TextObject> sys;
+
+    std::string line;
+
+    if (!std::getline(in, line))
+        throw std::runtime_error("Empty CSV");
+
+    auto header = parseCsvRow(line);
+
+    std::vector<size_t> setHandles;
+
+    for (size_t j = 1; j < header.size(); ++j) {
+        setHandles.push_back(sys.addSet({ trim(header[j]) }));
+    }
+
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+
+        auto row = parseCsvRow(line);
+        if (row.empty()) continue;
+
+        std::string dataUrl = trim(row[0]);
+        auto [format, base64] = splitDataUrl(dataUrl);
+        auto eh = sys.addElement({ base64, format });
+
         for (size_t j = 1; j < row.size() && j <= setHandles.size(); ++j) {
             if (!row[j].empty() && row[j][0] == '1') {
                 sys.addElementToSet(eh, setHandles[j - 1]);

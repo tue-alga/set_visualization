@@ -18,7 +18,7 @@ using namespace cartocrow::set_visualization;
 
 auto colors = color_palettes::tableau_20;
 
-Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv")), m_vis(m_ss, ComED<TextObject, TextObject>::Settings{ colors }) {
+Frontend::Frontend() : m_ss(readSetSystemCSVImages("data/CountryFlags_images.csv")), m_vis(m_ss, ComED<Base64ImageObject, TextObject>::Settings{ colors }) {
 	setWindowTitle("CartoCrow: Set visualization");
 	m_renderer = new GeometryWidget();
 	m_renderer->setDrawAxes(false);
