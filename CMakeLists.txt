@@ -22,6 +22,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(CartoCrow REQUIRED)
 
+find_package(ogdf REQUIRED)
+
 if (NOT EMSCRIPTEN)
 	# Let CMake automatically handle Qt's "Meta-Object Compiler" preprocessor
 	set(CMAKE_AUTOMOC ON)
@@ -35,5 +37,6 @@ include_directories(${CavalierContours_INCLUDE_DIR})
 add_subdirectory(library)
 if (NOT EMSCRIPTEN)
 	add_subdirectory(frontend)
+	add_subdirectory(demos)
 	add_subdirectory(test)
 endif()

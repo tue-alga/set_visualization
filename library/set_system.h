@@ -4,20 +4,55 @@
 #include <numeric>
 #include <cassert>
 #include <unordered_map>
+#include <memory>
 
 namespace cartocrow::set_visualization {
 template <class Element, class Set>
 class SetSystem {
   private:
-    using ElementContainer = std::vector<Element>;
-    using SetContainer = std::vector<Set>;
+    using ElementContainer = std::vector<std::shared_ptr<Element>>;
+    using SetContainer = std::vector<std::shared_ptr<Set>>;
 
     ElementContainer m_elements;
     SetContainer m_sets;
 
 public:
-    using Element_handle = size_t;
-    using Set_handle = size_t;
+    struct Element_handle {
+        std::shared_ptr<Element> ptr;
+        size_t index;
+
+        Element* operator->() const {
+            return ptr.operator->();
+        }
+
+        bool operator==(const Element_handle& other) const {
+            return index == other.index;
+        }
+
+        bool operator!=(const Element_handle& other) const {
+            return index != other.index;
+        }
+
+        Element_handle(std::shared_ptr<Element> ptr, size_t index) : ptr(ptr), index(index) {};
+    };
+    struct Set_handle {
+        std::shared_ptr<Set> ptr;
+        size_t index;
+
+        Set* operator->() const {
+            return ptr.operator->();
+        }
+
+        bool operator==(const Set_handle& other) const {
+            return index == other.index;
+        }
+
+        bool operator!=(const Set_handle& other) const {
+            return index != other.index;
+        }
+
+        Set_handle(std::shared_ptr<Set> ptr, size_t index) : ptr(ptr), index(index) {};
+    };
 
 private:
     std::vector<std::vector<Set_handle>> m_elementToSets;
@@ -25,6 +60,13 @@ private:
 
 public:
     SetSystem() {};
+
+    void clear() {
+        m_elements.clear();
+        m_sets.clear();
+        m_elementToSets.clear();
+        m_setsToElements.clear();
+    }
 
     const ElementContainer& elements() const {
         return m_elements;
@@ -35,43 +77,49 @@ public:
     };
 
     std::vector<Element_handle> elementHandles() const {
-        std::vector<Element_handle> hs(m_elements.size());
-        std::iota(hs.begin(), hs.end(), 0);
+        std::vector<Element_handle> hs;
+        hs.reserve(m_elements.size());
+        for (int i = 0; i < m_elements.size(); ++i) {
+            hs.emplace_back(m_elements[i], i);
+        }
         return hs;
     }
 
     std::vector<Set_handle> setHandles() const {
-        std::vector<Set_handle> hs(m_sets.size());
-        std::iota(hs.begin(), hs.end(), 0);
+        std::vector<Set_handle> hs;
+        hs.reserve(m_sets.size());
+        for (int i = 0; i < m_sets.size(); ++i) {
+            hs.emplace_back(m_sets[i], i);
+        }
         return hs;
     }
 
-    Element_handle addElement(Element e) {
+    Element_handle addElement(std::shared_ptr<Element> e) {
         m_elements.push_back(std::move(e));
         m_elementToSets.emplace_back();
-        return m_elements.size() - 1;
+        return Element_handle(m_elements.back(), m_elements.size() - 1);
     }
 
-    Set_handle addSet(Set s) {
+    Set_handle addSet(std::shared_ptr<Set> s) {
         m_sets.push_back(std::move(s));
         m_setsToElements.emplace_back();
-        return m_sets.size() - 1;
+        return Set_handle(m_sets.back(), m_sets.size() - 1);
     }
 
     void addElementToSet(Element_handle eh, Set_handle sh) {
-        assert(eh < m_elements.size());
-        assert(sh < m_sets.size());
+        assert(eh.index < m_elements.size());
+        assert(sh.index < m_sets.size());
 
-        m_elementToSets[eh].push_back(sh);
-        m_setsToElements[sh].push_back(eh);
+        m_elementToSets[eh.index].push_back(sh);
+        m_setsToElements[sh.index].push_back(eh);
     }
 
     const auto& setsOf(Element_handle eh) const {
-        return m_elementToSets[eh];
+        return m_elementToSets[eh.index];
     }
 
     const auto& elementsOf(Set_handle sh) const {
-        return m_setsToElements[sh];
+        return m_setsToElements[sh.index];
     }
 
     SetSystem<Set, Element> dual() {
@@ -90,19 +138,17 @@ public:
         std::size_t operator()(const std::vector<Set_handle>& v) const {
             std::size_t h = 0;
             for (auto x : v) {
-                h ^= std::hash<Set_handle>{}(x)+0x9e3779b9 + (h << 6) + (h >> 2);
+                h ^= std::hash<int>{}(x.index)+0x9e3779b9 + (h << 6) + (h >> 2);
             }
             return h;
         }
     };
 
     std::vector<std::vector<Element_handle>> zones() const {
-        std::unordered_map<std::vector<Set_handle>,
-            std::vector<Element_handle>,
-            VectorHash> groups;
+        std::unordered_map<std::vector<Set_handle>, std::vector<Element_handle>, VectorHash> groups;
 
-        for (Element_handle eh = 0; eh < m_elements.size(); ++eh) {
-            groups[m_elementToSets[eh]].push_back(eh);
+        for (int i = 0; i < m_elements.size(); ++i) {
+            groups[m_elementToSets[i]].emplace_back(m_elements[i], i);
         }
 
         std::vector<std::vector<Element_handle>> result;

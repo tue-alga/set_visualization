@@ -1,0 +1,228 @@
+#include "ogdf_helpers.h"
+
+namespace cartocrow {
+double minimumNonOverlappingScale(const ogdf::GraphAttributes &GA) {
+    double requiredScale = 0.0;
+
+    for (ogdf::node v : GA.constGraph().nodes) {
+        for (ogdf::node w = v->succ(); w; w = w->succ()) {
+
+            const double dx = std::abs(GA.x(v) - GA.x(w));
+            const double dy = std::abs(GA.y(v) - GA.y(w));
+
+            const double minDx =
+                0.5 * (GA.width(v) + GA.width(w));
+
+            const double minDy =
+                0.5 * (GA.height(v) + GA.height(w));
+
+            double pairScale = std::numeric_limits<double>::infinity();
+
+            if (dx > 0.0)
+                pairScale = std::min(pairScale, minDx / dx);
+
+            if (dy > 0.0)
+                pairScale = std::min(pairScale, minDy / dy);
+
+            requiredScale = std::max(requiredScale, pairScale);
+        }
+    }
+
+    return requiredScale;
+}
+
+void scaleGraph(ogdf::GraphAttributes &GA, double scale) {
+    // Nodes
+    for (ogdf::node v : GA.constGraph().nodes) {
+        GA.x(v) *= scale;
+        GA.y(v) *= scale;
+    }
+
+    // Edge bends
+    for (ogdf::edge e : GA.constGraph().edges) {
+        auto &bends = GA.bends(e);
+
+        for (ogdf::DPoint &p : bends) {
+            p.m_x *= scale;
+            p.m_y *= scale;
+        }
+    }
+}
+
+void scaleNonOverlapping(ogdf::GraphAttributes &GA, double factor) {
+    double s = minimumNonOverlappingScale(GA);
+    scaleGraph(GA, factor * s);
+}
+
+void translateGraph(ogdf::GraphAttributes &GA, double dx, double dy) {
+    // Nodes
+    for (ogdf::node v : GA.constGraph().nodes) {
+        GA.x(v) += dx;
+        GA.y(v) += dy;
+    }
+
+    // Edge bends
+    for (ogdf::edge e : GA.constGraph().edges) {
+        auto &bends = GA.bends(e);
+
+        for (ogdf::DPoint &p : bends) {
+            p.m_x += dx;
+            p.m_y += dy;
+        }
+    }
+}
+
+void centerGraphAtOrigin(ogdf::GraphAttributes &GA) {
+    double minX = std::numeric_limits<double>::max();
+    double maxX = std::numeric_limits<double>::lowest();
+    double minY = std::numeric_limits<double>::max();
+    double maxY = std::numeric_limits<double>::lowest();
+
+    auto updateBounds = [&](double x, double y) {
+        minX = std::min(minX, x);
+        maxX = std::max(maxX, x);
+        minY = std::min(minY, y);
+        maxY = std::max(maxY, y);
+    };
+
+    // Nodes
+    for (ogdf::node v : GA.constGraph().nodes) {
+        updateBounds(GA.x(v), GA.y(v));
+    }
+
+    // Bends
+    for (ogdf::edge e : GA.constGraph().edges) {
+        for (const ogdf::DPoint &p : GA.bends(e)) {
+            updateBounds(p.m_x, p.m_y);
+        }
+    }
+
+    const double cx = 0.5 * (minX + maxX);
+    const double cy = 0.5 * (minY + maxY);
+
+    translateGraph(GA, -cx, -cy);
+}
+
+void runKamadaKawai(ogdf::GraphAttributes& GA) {
+    using namespace ogdf;
+
+    SpringEmbedderKK kk;
+    kk.setUseLayout(false);
+    kk.call(GA);
+
+    centerGraphAtOrigin(GA);
+}
+
+void runOrthogonal(ogdf::GraphAttributes& GA) {
+    using namespace ogdf;
+
+    PlanarizationLayout pl;
+ 
+    SubgraphPlanarizer *crossMin = new SubgraphPlanarizer;
+    PlanarSubgraphFast<int> *ps = new PlanarSubgraphFast<int>;
+    ps->runs(100);
+    VariableEmbeddingInserter *ves = new VariableEmbeddingInserter;
+    ves->removeReinsert(RemoveReinsertType::All);
+ 
+    crossMin->setSubgraph(ps);
+    crossMin->setInserter(ves);
+    pl.setCrossMin(crossMin);
+ 
+    EmbedderMinDepthMaxFaceLayers *emb = new EmbedderMinDepthMaxFaceLayers;
+    pl.setEmbedder(emb);
+ 
+    OrthoLayout *ol = new OrthoLayout;
+    ol->separation(20.0);
+    ol->cOverhang(0.4);
+    pl.setPlanarLayouter(ol);
+ 
+    pl.call(GA);
+
+    centerGraphAtOrigin(GA);
+}
+
+std::vector<Point<Inexact>> getPoints(ogdf::Graph& G, ogdf::GraphAttributes& GA) {
+    using namespace ogdf;
+
+    std::vector<Point<Inexact>> points;
+    for (node v : G.nodes) {
+        points.emplace_back(GA.x(v) - GA.width(v) / 2, GA.y(v) - GA.height(v) / 2);
+    }
+
+    return points;
+}
+
+std::vector<Polyline<Inexact>> getPolylines(ogdf::Graph& G, ogdf::GraphAttributes& GA) {
+    std::vector<Polyline<Inexact>> pls;
+
+    for (auto edge : G.edges) {
+        auto ogdfPolyline = GA.bends(edge);
+        Polyline<Inexact>& pl = pls.emplace_back();
+        auto s = edge->source();
+        auto t = edge->target();
+        Point<Inexact> sPt{GA.x(s), GA.y(s)};
+        Point<Inexact> tPt{GA.x(t), GA.y(t)};
+        pl.push_back(sPt);
+        for (const auto& pt : ogdfPolyline) {
+            pl.push_back(Point<Inexact>(pt.m_x, pt.m_y));
+        }
+        pl.push_back(tPt);
+    }
+
+    return pls;
+}
+
+std::vector<Segment<Inexact>> getSegments(ogdf::Graph& G, ogdf::GraphAttributes& GA) {
+    using namespace ogdf;
+
+    std::vector<Segment<Inexact>> segs;
+    for (auto edge : G.edges) {
+        auto s = edge->source();
+        auto t = edge->target();
+        segs.emplace_back(Point<Inexact>{GA.x(s), GA.y(s)}, Point<Inexact>{GA.x(t), GA.y(t)});
+    }
+
+    return segs;
+}
+
+std::pair<std::shared_ptr<ogdf::Graph>, std::shared_ptr<ogdf::GraphAttributes>>
+computeSpanningTreeGraph(const ogdf::Graph& G,
+                         const ogdf::GraphAttributes& GA)
+{
+    using namespace ogdf;
+    auto T = std::make_shared<Graph>();
+    auto TA = std::make_shared<GraphAttributes>(*T, GA.attributes());
+
+    NodeArray<node> nodeMap(G);
+    for (node v : G.nodes) {
+        auto tv = T->newNode();
+        nodeMap[v] = tv;
+
+        if (GA.has(ogdf::GraphAttributes::nodeGraphics)) {
+            TA->width(tv) = GA.width(v);
+            TA->height(tv) = GA.height(v);
+        }
+    }
+
+    EdgeArray<double> weights(G);
+    for (edge e : G.edges) {
+        const double dx = GA.x(e->source()) - GA.x(e->target());
+        const double dy = GA.y(e->source()) - GA.y(e->target());
+        weights[e] = std::sqrt(dx * dx + dy * dy);
+    }
+
+    EdgeArray<bool> isInTree(G, false);
+    computeMinST(G, weights, isInTree);
+
+    for (edge e : G.edges) {
+        if (isInTree[e]) {
+            T->newEdge(
+                nodeMap[e->source()],
+                nodeMap[e->target()]
+            );
+        }
+    }
+
+    return {T, TA};
+}
+}

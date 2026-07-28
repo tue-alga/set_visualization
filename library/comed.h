@@ -21,33 +21,23 @@ struct Zone : public DrawableObject {
 
 	double zonePadding = 5.0;
 
+	Zone(std::vector<Element_handle> elementHandles, SetSystem<Element, Set>* ss) : elementHandles(elementHandles), ss(ss) {};
+
 	double width() const override {
 		if (elementHandles.empty()) return 0;
 
-		std::vector<Element> elements;
-
-		for (const auto& eh : elementHandles) {
-			elements.push_back(ss->elements()[eh]);
-		}
-
 		double zoneWidth = 0;
-		for (const auto& elmt : elements) {
-			zoneWidth = std::max(zoneWidth, elmt.width());
+		for (const auto& elmt : elementHandles) {
+			zoneWidth = std::max(zoneWidth, elmt->width());
 		}
 		return zoneWidth + 2 * zonePadding;
 	}
 	double height() const override {
 		if (elementHandles.empty()) return 0;
 
-		std::vector<Element> elements;
-
-		for (const auto& eh : elementHandles) {
-			elements.push_back(ss->elements()[eh]);
-		}
-
 		double zoneHeight = 0;
-		for (const auto& elmt : elements) {
-			zoneHeight += elmt.height();
+		for (const auto& elmt : elementHandles) {
+			zoneHeight += elmt->height();
 		}
 		return zoneHeight + 2 * zonePadding;
 	}
@@ -55,22 +45,22 @@ struct Zone : public DrawableObject {
 		using namespace renderer;
 		if (elementHandles.empty()) return;
 
-		std::vector<Element> elements;
+		//std::vector<Element> elements;
 
-		for (const auto& eh : elementHandles) {
-			elements.push_back(ss->elements()[eh]);
-		}
+		//for (const auto& eh : elementHandles) {
+		//	elements.push_back(ss->elements()[eh.index]);
+		//}
 
-		std::sort(elements.begin(), elements.end(), [](const auto& obj1, const auto& obj2) {
-			return obj1 > obj2;
-		});
+		//std::sort(elements.begin(), elements.end(), [](const auto& obj1, const auto& obj2) {
+		//	return obj1 > obj2;
+		//});
 
 		double zoneHeight = 0;
 		double zoneWidth = 0;
 
-		for (const auto& elmt : elements) {
-			zoneHeight += elmt.height();
-			zoneWidth = std::max(zoneWidth, elmt.width());
+		for (const auto& elmt : elementHandles) {
+			zoneHeight += elmt->height();
+			zoneWidth = std::max(zoneWidth, elmt->width());
 		}
 
 		Rectangle<Inexact> r_(pos.x() + zonePadding, pos.y() + zonePadding, pos.x() + zoneWidth + zonePadding, pos.y() + zoneHeight + zonePadding);
@@ -85,9 +75,9 @@ struct Zone : public DrawableObject {
 		renderer.setStroke({ 0, 0, 0 }, 1.0);
 
 		double y = pos.y();
-		for (const auto& elmt : elements) {
-			elmt.draw(renderer, { pos.x() + zonePadding, y + zonePadding});
-			y += elmt.height();
+		for (const auto& elmt : elementHandles) {
+			elmt->draw(renderer, { pos.x() + zonePadding, y + zonePadding});
+			y += elmt->height();
 		}
 
 	}
@@ -178,7 +168,7 @@ private:
 		
 		std::vector<size_t> setLabel(sets.size());
 		for (size_t i = 0; i < sets.size(); ++i) {
-			setLabel[sets[i]] = i;
+			setLabel[sets[i].index] = i;
 		}
 
 
@@ -191,18 +181,18 @@ private:
 			sig.reserve(s.size());
 
 			for (auto sh : s) {
-				sig.push_back(setLabel[sh]);
+				sig.push_back(setLabel[sh.index]);
 			}
 
 			std::sort(sig.begin(), sig.end());
-			signatures[eh] = std::move(sig);
+			signatures[eh.index] = std::move(sig);
 		}
 
 
 		std::sort(elmnts.begin(), elmnts.end(),
 			[&](auto e1, auto e2) {
-				const auto& a = signatures[e1];
-				const auto& b = signatures[e2];
+				const auto& a = signatures[e1.index];
+				const auto& b = signatures[e2.index];
 				return a < b;
 			});
 
@@ -216,7 +206,7 @@ private:
 		std::vector<size_t> prevSig;
 
 		for (auto eh : elmnts) {
-			const auto& sig = signatures[eh];
+			const auto& sig = signatures[eh.index];
 
 			size_t lcp = 0;
 			while (lcp < sig.size() && lcp < prevSig.size()

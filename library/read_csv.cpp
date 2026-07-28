@@ -39,47 +39,6 @@ static std::string trim(std::string s) {
     return s.substr(a, b - a);
 }
 
-SetSystem<TextObject, TextObject>
-readSetSystemCSV(const std::filesystem::path& path)
-{
-    std::ifstream in(path);
-    if (!in) throw std::runtime_error("Cannot open file");
-
-    SetSystem<TextObject, TextObject> sys;
-
-    std::string line;
-
-    if (!std::getline(in, line))
-        throw std::runtime_error("Empty CSV");
-
-    auto header = parseCsvRow(line);
-
-    std::vector<size_t> setHandles;
-
-    for (size_t j = 1; j < header.size(); ++j) {
-        setHandles.push_back(sys.addSet({ trim(header[j]) }));
-    }
-
-    while (std::getline(in, line)) {
-        if (line.empty()) continue;
-
-        auto row = parseCsvRow(line);
-        if (row.empty()) continue;
-
-        std::string elementName = trim(row[0]);
-        auto eh = sys.addElement({ elementName });
-
-        // memberships
-        for (size_t j = 1; j < row.size() && j <= setHandles.size(); ++j) {
-            if (!row[j].empty() && row[j][0] == '1') {
-                sys.addElementToSet(eh, setHandles[j - 1]);
-            }
-        }
-    }
-
-    return sys;
-}
-
 std::pair<std::string, std::string> splitDataUrl(const std::string& dataUrl) {
     std::string format;
     std::string base64;
@@ -107,13 +66,14 @@ std::pair<std::string, std::string> splitDataUrl(const std::string& dataUrl) {
     return { format, base64 };
 }
 
-SetSystem<Base64ImageObject, TextObject>
-readSetSystemCSVImages(const std::filesystem::path& path)
+SetSystem<DrawableObject, TextObject>
+readSetSystemCSV(const std::filesystem::path& path)
 {
     std::ifstream in(path);
     if (!in) throw std::runtime_error("Cannot open file");
 
-    SetSystem<Base64ImageObject, TextObject> sys;
+    using SS = SetSystem<DrawableObject, TextObject>;
+    SS sys;
 
     std::string line;
 
@@ -122,10 +82,59 @@ readSetSystemCSVImages(const std::filesystem::path& path)
 
     auto header = parseCsvRow(line);
 
-    std::vector<size_t> setHandles;
+    std::vector<typename SS::Set_handle> setHandles;
 
     for (size_t j = 1; j < header.size(); ++j) {
-        setHandles.push_back(sys.addSet({ trim(header[j]) }));
+        setHandles.push_back(sys.addSet(std::make_shared<TextObject>(trim(header[j]))));
+    }
+
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+
+        auto row = parseCsvRow(line);
+        if (row.empty()) continue;
+
+        std::string elementName = trim(row[0]);
+
+        if (elementName.substr(0, 5) == "data:") {
+            auto [format, base64] = splitDataUrl(elementName);
+            sys.addElement(std::make_shared<Base64ImageObject>(base64, format));
+        } else {
+            sys.addElement(std::make_shared<TextObject>(elementName));
+        }
+        auto eh = sys.elementHandles().back();
+
+        // memberships
+        for (size_t j = 1; j < row.size() && j <= setHandles.size(); ++j) {
+            if (!row[j].empty() && row[j][0] == '1') {
+                sys.addElementToSet(eh, setHandles[j - 1]);
+            }
+        }
+    }
+
+    return sys;
+}
+
+SetSystem<DrawableObject, TextObject>
+readSetSystemCSVImages(const std::filesystem::path& path)
+{
+    std::ifstream in(path);
+    if (!in) throw std::runtime_error("Cannot open file");
+
+    using SS = SetSystem<DrawableObject, TextObject>;
+    SS sys;
+
+    std::string line;
+
+    if (!std::getline(in, line))
+        throw std::runtime_error("Empty CSV");
+
+    auto header = parseCsvRow(line);
+
+    std::vector<typename SS::Set_handle> setHandles;
+
+    for (size_t j = 1; j < header.size(); ++j) {
+        setHandles.push_back(sys.addSet(std::make_shared<TextObject>(trim(header[j]))));
     }
 
     while (std::getline(in, line)) {
@@ -136,7 +145,7 @@ readSetSystemCSVImages(const std::filesystem::path& path)
 
         std::string dataUrl = trim(row[0]);
         auto [format, base64] = splitDataUrl(dataUrl);
-        auto eh = sys.addElement({ base64, format });
+        auto eh = sys.addElement(std::make_shared<Base64ImageObject>(base64, format));
 
         for (size_t j = 1; j < row.size() && j <= setHandles.size(); ++j) {
             if (!row[j].empty() && row[j][0] == '1') {

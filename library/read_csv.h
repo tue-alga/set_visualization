@@ -7,6 +7,6 @@
 #include "image_object.h"
 
 namespace cartocrow::set_visualization {
-SetSystem<TextObject, TextObject> readSetSystemCSV(const std::filesystem::path& path);
-SetSystem<Base64ImageObject, TextObject> readSetSystemCSVImages(const std::filesystem::path& path);
+SetSystem<DrawableObject, TextObject> readSetSystemCSV(const std::filesystem::path& path);
+SetSystem<DrawableObject, TextObject> readSetSystemCSVImages(const std::filesystem::path& path);
 }

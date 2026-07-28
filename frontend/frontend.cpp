@@ -9,6 +9,12 @@
 
 #include <iostream>
 
+#include <QComboBox>
+#include <QDockWidget>
+#include <QVBoxLayout>
+#include <QPushButton>
+#include <QFileDialog>
+
 #include "colors.h"
 
 #include <QApplication>
@@ -18,13 +24,80 @@ using namespace cartocrow::set_visualization;
 
 auto colors = color_palettes::tableau_20;
 
-Frontend::Frontend() : m_ss(readSetSystemCSVImages("data/CountryFlags_images.csv")), m_vis(m_ss, ComED<Base64ImageObject, TextObject>::Settings{ colors }) {
+void Frontend::updateZoneSetSystem() {
+    auto zs = m_ss.zones();
+
+    m_ss_zone.clear();
+    for (auto set : m_ss.sets()) {
+        m_ss_zone.addSet(set);
+    }
+    auto ss_zone_shs = m_ss_zone.setHandles();
+	for (const auto& z : zs) {
+        auto eh = m_ss_zone.addElement(std::make_shared<Zone<DrawableObject, TextObject>>(z, &m_ss));
+        for (auto& set : m_ss.setsOf(z.front())) {
+            m_ss_zone.addElementToSet(eh, ss_zone_shs[set.index]);
+        }
+	}
+}
+
+void Frontend::update() {
+    m_renderer->clear();
+
+    updateZoneSetSystem();
+
+    auto cur = m_layoutCB->currentText();
+    if (cur == "Element graph KK") {
+        run(m_ss, ::runKamadaKawai, cur.toStdString());
+    } else if (cur == "Zone graph KK") {
+        run(m_ss_zone, ::runKamadaKawai, cur.toStdString());
+    } else if (cur == "Zone graph orthogonal") {
+         run(m_ss_zone, ::runOrthogonal, cur.toStdString());
+    } else {
+        std::cerr << "Unknown layout!" << std::endl;
+    }
+}
+
+Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
 	setWindowTitle("CartoCrow: Set visualization");
 	m_renderer = new GeometryWidget();
 	m_renderer->setDrawAxes(false);
+    m_renderer->setMinZoom(0.000001);
+    m_renderer->setMaxZoom(10000000);
 	setCentralWidget(m_renderer);
 
-	m_renderer->addPainting([this](GeometryRenderer& r) { m_vis.draw(r); }, "Visualization");
+    auto *dockWidget = new QDockWidget();
+    addDockWidget(Qt::RightDockWidgetArea, dockWidget);
+    auto *vWidget = new QWidget();
+    auto *vLayout = new QVBoxLayout(vWidget);
+    vLayout->setAlignment(Qt::AlignTop);
+    dockWidget->setWidget(vWidget);
+
+    auto* loadFileButton = new QPushButton("Load file");
+    vLayout->addWidget(loadFileButton);
+
+    connect(loadFileButton, &QPushButton::clicked, [this, loadFileButton]() {
+        QString startDir = ".";
+        std::filesystem::path filePath = QFileDialog::getOpenFileName(this, tr("Select input file"), startDir, tr("CSV (*.csv)")).toStdString();
+        if (filePath == "") return;
+        m_ss = readSetSystemCSV(filePath);
+        update();
+
+        std::stringstream ss;
+        ss << "Load file (" << filePath.filename().string() << ")";
+        loadFileButton->setText(QString::fromStdString(ss.str()));
+    });
+
+    m_layoutCB = new QComboBox();
+    m_layoutCB->addItem("Element graph KK");
+    m_layoutCB->addItem("Zone graph KK");
+    m_layoutCB->addItem("Zone graph orthogonal");
+    vLayout->addWidget(m_layoutCB);
+
+    update();
+
+    connect(m_layoutCB, &QComboBox::currentTextChanged, [this]() {
+        update();
+    });
 }
 
 int main(int argc, char* argv[]) {

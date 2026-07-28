@@ -2,6 +2,7 @@ set(SOURCES
 	text_object.cpp
 	read_csv.cpp
 	comed.cpp
+	ogdf_helpers.cpp
 )
 set(HEADERS
 	drawable_object.h
@@ -9,6 +10,7 @@ set(HEADERS
 	text_object.h
 	read_csv.h
 	comed.h
+	ogdf_helpers.h
 )
 
 add_library(set_visualization ${SOURCES})
@@ -17,6 +19,7 @@ target_link_libraries(set_visualization
 	cartocrow::core
 	cartocrow::renderer
 	cartocrow::circle_segment_helpers
+	OGDF
 )
 
 install(FILES ${HEADERS} DESTINATION ${CARTOCROW_INSTALL_DIR}/set_visualization)
