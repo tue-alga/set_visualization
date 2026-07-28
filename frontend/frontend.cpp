@@ -51,7 +51,7 @@ void Frontend::update() {
     } else if (cur == "Zone graph KK") {
         run(m_ss_zone, ::runKamadaKawai, cur.toStdString());
     } else if (cur == "Zone graph orthogonal") {
-         run(m_ss_zone, ::runOrthogonal, cur.toStdString());
+        run(m_ss_zone, ::runOrthogonal, cur.toStdString());
     } else {
         std::cerr << "Unknown layout!" << std::endl;
     }

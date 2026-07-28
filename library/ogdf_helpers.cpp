@@ -1,6 +1,16 @@
 #include "ogdf_helpers.h"
 
 namespace cartocrow {
+bool edgeExists(ogdf::node u, ogdf::node v)
+{
+    for (ogdf::adjEntry adj : u->adjEntries) {
+        if (adj->twinNode() == v) {
+            return true;
+        }
+    }
+    return false;
+}
+
 double minimumNonOverlappingScale(const ogdf::GraphAttributes &GA) {
     double requiredScale = 0.0;
 

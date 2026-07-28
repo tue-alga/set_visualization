@@ -19,6 +19,7 @@
 #include <cartocrow/core/polyline.h>
 
 namespace cartocrow {
+
 double minimumNonOverlappingScale(const ogdf::GraphAttributes &GA);
 void scaleGraph(ogdf::GraphAttributes &GA, double scale);
 void scaleNonOverlapping(ogdf::GraphAttributes &GA, double factor);
@@ -32,4 +33,5 @@ std::vector<Segment<Inexact>> getSegments(ogdf::Graph& G, ogdf::GraphAttributes&
 std::pair<std::shared_ptr<ogdf::Graph>, std::shared_ptr<ogdf::GraphAttributes>>
 computeSpanningTreeGraph(const ogdf::Graph& G,
                          const ogdf::GraphAttributes& GA);
+bool edgeExists(ogdf::node u, ogdf::node v);
 }
