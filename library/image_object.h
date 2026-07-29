@@ -16,6 +16,10 @@ class Base64ImageObject : public DrawableObject {
         double m_scale;
         QImage m_qimage;
 
+        std::strong_ordering compare_same_type(const DrawableObject& other) const override {
+            return m_base64 <=> static_cast<const Base64ImageObject&>(other).m_base64;
+        }
+
     public:
         /// format is a string such as "png"
         Base64ImageObject(std::string base64, std::string format, double scale = 0.6) : m_base64(base64), m_format(format), m_scale(scale) {
@@ -37,11 +41,6 @@ class Base64ImageObject : public DrawableObject {
         const QImage& qimage() const {
             return m_qimage;
         }
-        auto operator<=>(const Base64ImageObject& other) const {
-            return m_base64 <=> other.m_base64;
-        }
-    public:
-
         void draw(renderer::GeometryRenderer& renderer, Point<Inexact> pos) const override {
             using namespace renderer;
             auto& w = dynamic_cast<GeometryWidget&>(renderer);

@@ -7,16 +7,21 @@
 #include <cartocrow/renderer/geometry_widget.h>
 
 #include <ogdf/basic/GraphAttributes.h>
+#include <ogdf/fileformats/GraphIO.h>
 
 #include "library/set_system.h"
 #include "library/text_object.h"
 #include "library/image_object.h"
-#include "library/comed.h"
+#include "library/helpers.h"
 #include "library/ogdf_helpers.h"
+
+#include "colors.h"
 
 using namespace cartocrow;
 using namespace cartocrow::renderer;
 using namespace cartocrow::set_visualization;
+
+inline auto colors = color_palettes::tableau_20;
 
 template <class Set_system>
 struct SetGraph {
@@ -31,15 +36,20 @@ struct SetGraph {
 
 template <class Set_system>
 struct SetSystemGraph {
+    inline static constexpr double padding = 5.0;
+
     Set_system& m_ss;
     ogdf::Graph m_G;
     ogdf::GraphAttributes m_GA;
 
+    std::vector<CSPolygonSet> m_setShapes;
+
     // Map from set system element index to node
     std::vector<ogdf::node> m_elmntIndexToNode;
+    ogdf::NodeArray<std::optional<typename Set_system::Element_handle>> m_elementHandles;
     
     SetSystemGraph(Set_system& ss) : m_ss(ss), m_GA(m_G, ogdf::GraphAttributes::nodeGraphics | ogdf::GraphAttributes::nodeType |
-          ogdf::GraphAttributes::edgeGraphics | ogdf::GraphAttributes::edgeType) {};
+          ogdf::GraphAttributes::edgeGraphics | ogdf::GraphAttributes::edgeType), m_elementHandles(m_G) {};
 
     Box bbox() {
         auto points = getPoints(m_G, m_GA);
@@ -62,15 +72,79 @@ struct SetSystemGraph {
         return *bbox;
     }
 
+    void computeDrawing() {
+        auto points = getPoints(m_G, m_GA);
+        auto polylines = getPolylines(m_G, m_GA);
+
+        m_setShapes.resize(m_ss.sets().size());
+
+        std::vector<std::vector<CSPolygonSet>> setShapes(m_setShapes.size());
+
+        int i = 0;
+        for (const auto& edge : m_G.edges) {
+            auto s = edge->source();
+            auto t = edge->target();
+
+            
+            auto common = m_ss.commonSets(*m_elementHandles[s], *m_elementHandles[t]);
+            auto currentPadding = common.size() * padding;
+            for (const auto& sh : common) {
+                CSPolygonSet ps;
+                ps.insert(dilatePolyline(polylines[i], currentPadding));
+                setShapes[sh.index].push_back(std::move(ps));
+                currentPadding -= padding;
+            }
+            ++i;
+        }
+        for (int i = 0; i < m_ss.elements().size(); ++i) {
+            auto elmnt = m_ss.elementHandles()[i];
+            
+            auto& sets = m_ss.setsOf(elmnt);
+            auto maxPadding = sets.size() * padding;
+            auto elmntPoint = points[i] + Vector<Inexact>(maxPadding, maxPadding);
+            auto rect = elmnt->rectangle(elmntPoint);
+
+            auto currentPadding = maxPadding;
+            for (const auto& sh : sets) {
+                auto r = straightDilate(rect, currentPadding);
+				auto smoothed = approximateSmoothCO(rectToCSPS(r), padding);
+                auto color = colors[sh.index];
+                setShapes[sh.index].push_back(smoothed);
+                currentPadding -= padding;
+            }
+        }
+
+        for (int si = 0; si < setShapes.size(); ++si) {
+            CSPolygonSet setShape;
+            
+            for (const auto& shape : setShapes[si]) {
+                setShape.join(shape);
+            }
+
+            m_setShapes[si] = approximateSmoothCO(setShape, padding/3);
+        }
+    }
+
     void draw(GeometryRenderer& renderer) {
         auto points = getPoints(m_G, m_GA);
         auto polylines = getPolylines(m_G, m_GA);
 
-        for (int i = 0; i < polylines.size(); ++i) {
-            renderer.draw(polylines[i]);
+        for (auto setIndex = 0; setIndex < m_setShapes.size(); ++setIndex) {
+            renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
+			renderer.setFill(colors[setIndex]);
+			renderer.setStroke(Color(255, 255, 255), 1, true);
+            renderer.draw(renderPath(m_setShapes[setIndex]));
         }
+
         for (int i = 0; i < m_ss.elements().size(); ++i) {
-            m_ss.elements()[i]->draw(renderer, points[i]);
+            auto elmnt = m_ss.elementHandles()[i];
+            auto& sets = m_ss.setsOf(elmnt);
+            auto maxPadding = sets.size() * padding;
+            auto elmntPoint = points[i] + Vector<Inexact>(maxPadding, maxPadding);
+            renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
+            renderer.setStroke(Color(0, 0, 0), 2.0, true);
+            renderer.setFill(Color(0, 0, 0));
+            m_ss.elements()[i]->draw(renderer, elmntPoint);
         }
     }
 
@@ -110,12 +184,12 @@ struct SetSystemGraph {
         ogdf::Graph& G = ssg->m_G;
         ogdf::GraphAttributes& GA = ssg->m_GA;
         auto& elmntIndexToNode = ssg->m_elmntIndexToNode;
+        auto& elementHandles = ssg->m_elementHandles;
         GA.addAttributes(GraphAttributes::nodeGraphics);
 
-        const auto elementHandles = m_ss.elementHandles();
-
-        for (const auto& eh : elementHandles) {
+        for (const auto& eh : m_ss.elementHandles()) {
             elmntIndexToNode.push_back(G.newNode());
+            elementHandles[elmntIndexToNode.back()] = eh;
             if (m_GA.has(ogdf::GraphAttributes::nodeGraphics)) {
                 GA.width(elmntIndexToNode.back()) = m_GA.width(m_elmntIndexToNode[eh.index]);
                 GA.height(elmntIndexToNode.back()) = m_GA.height(m_elmntIndexToNode[eh.index]);
@@ -162,6 +236,7 @@ struct SetSystemGraph {
 
         for (const auto& elmntHandle : elementHandles) {
             elmntIndexToNode.push_back(G.newNode());
+            ssg->m_elementHandles[elmntIndexToNode.back()] = elmntHandle;
         }
 
         for (int hI = 0; hI < elementHandles.size(); ++hI) {
@@ -169,21 +244,7 @@ struct SetSystemGraph {
             for (int hJ = hI + 1; hJ < elementHandles.size(); ++hJ) {
                 auto& h2 = elementHandles[hJ];
 
-                auto sets1 = ss.setsOf(h1);
-                auto sets2 = ss.setsOf(h2);
-
-                bool common = false;
-                for (auto set1 : sets1) {
-                    for (auto set2 : sets2) {
-                        if (set1.index == set2.index) {
-                            common = true;
-                            break;
-                        }
-                    }
-                    if (common) break;
-                }
-
-                if (common) {
+                if (!ss.commonSets(h1, h2).empty()) {
                     G.newEdge(elmntIndexToNode[hI], elmntIndexToNode[hJ]);
                 }
             }
@@ -192,8 +253,10 @@ struct SetSystemGraph {
         int index = 0;
         for (node v : G.nodes) {
             auto h = elementHandles[index];
-            GA.width(v) = h->width();
-            GA.height(v) = h->height();
+            
+            auto maxPadding = ss.setsOf(h).size() * padding;
+            GA.width(v) = h->width() + 2 * maxPadding;
+            GA.height(v) = h->height() + 2 * maxPadding;
             GA.x(v) = 0;
             GA.y(v) = 0;
             ++index;
@@ -210,6 +273,7 @@ private:
 	GeometryWidget* m_renderer;
 	SetSystem<DrawableObject, TextObject> m_ss;
 	SetSystem<Zone<DrawableObject, TextObject>, TextObject> m_ss_zone;
+    int m_seed = 0;
 
 	QComboBox* m_layoutCB;
 
@@ -218,6 +282,8 @@ private:
 
     template <class Set_system>
     void run(Set_system& ss, std::function<void(ogdf::GraphAttributes&)> layout, std::string name) {
+        ogdf::setSeed(m_seed);
+
         using namespace ogdf;
         auto ssg = SetSystemGraph<Set_system>::element2Section(ss);
         auto& GA = ssg->m_GA;
@@ -226,14 +292,26 @@ private:
         scaleNonOverlapping(GA, 1.05);
         auto bbox1 = ssg->bbox();
 
+        ssg->computeDrawing();
+
         m_renderer->addPainting([ssg](GeometryRenderer& r) { 
             ssg->draw(r);
         }, name);
 
-        auto support = ssg->mstApproximateSupport();
-        layout(support->m_GA);
-        scaleNonOverlapping(support->m_GA, 1.05);
+        int supportIters = 3;
+        int supportIter = 0;
+
+        std::shared_ptr<SetSystemGraph<Set_system>> support = ssg;
+        do {
+            support = support->mstApproximateSupport();
+            layout(support->m_GA);
+            scaleNonOverlapping(support->m_GA, 1.05);
+            ++supportIter;
+        } while (supportIter < supportIters);
+
         auto bbox2 = support->bbox();
+
+        support->computeDrawing();
 
         m_renderer->addPainting([support](GeometryRenderer& r) { 
             support->draw(r);

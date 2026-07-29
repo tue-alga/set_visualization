@@ -3,6 +3,7 @@ set(SOURCES
 	read_csv.cpp
 	comed.cpp
 	ogdf_helpers.cpp
+	helpers.cpp
 )
 set(HEADERS
 	drawable_object.h
@@ -11,6 +12,7 @@ set(HEADERS
 	read_csv.h
 	comed.h
 	ogdf_helpers.h
+	helpers.h
 )
 
 add_library(set_visualization ${SOURCES})

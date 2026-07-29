@@ -14,15 +14,11 @@
 #include <QVBoxLayout>
 #include <QPushButton>
 #include <QFileDialog>
-
-#include "colors.h"
-
 #include <QApplication>
+#include <QSpinBox>
 
 using namespace cartocrow;
 using namespace cartocrow::set_visualization;
-
-auto colors = color_palettes::tableau_20;
 
 void Frontend::updateZoneSetSystem() {
     auto zs = m_ss.zones();
@@ -34,6 +30,7 @@ void Frontend::updateZoneSetSystem() {
     auto ss_zone_shs = m_ss_zone.setHandles();
 	for (const auto& z : zs) {
         auto eh = m_ss_zone.addElement(std::make_shared<Zone<DrawableObject, TextObject>>(z, &m_ss));
+        eh->determineColumns();
         for (auto& set : m_ss.setsOf(z.front())) {
             m_ss_zone.addElementToSet(eh, ss_zone_shs[set.index]);
         }
@@ -88,16 +85,28 @@ Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
     });
 
     m_layoutCB = new QComboBox();
-    m_layoutCB->addItem("Element graph KK");
-    m_layoutCB->addItem("Zone graph KK");
     m_layoutCB->addItem("Zone graph orthogonal");
+    m_layoutCB->addItem("Zone graph KK");
+    m_layoutCB->addItem("Element graph KK");
+    
     vLayout->addWidget(m_layoutCB);
-
-    update();
 
     connect(m_layoutCB, &QComboBox::currentTextChanged, [this]() {
         update();
     });
+
+    auto seedSpinBox = new QSpinBox();
+    seedSpinBox->setValue(0);
+    seedSpinBox->setMinimum(0);
+    seedSpinBox->setMaximum(100);
+    vLayout->addWidget(seedSpinBox);
+
+    connect(seedSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), [this, seedSpinBox]() {
+        m_seed = seedSpinBox->value();
+        update();
+    });
+
+    update();
 }
 
 int main(int argc, char* argv[]) {

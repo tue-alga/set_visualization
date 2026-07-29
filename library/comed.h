@@ -2,6 +2,7 @@
 
 #include "set_system.h"
 #include "drawable_object.h"
+#include "helpers.h"
 
 #include <cartocrow/renderer/geometry_widget.h>
 
@@ -10,79 +11,6 @@
 #include <cartocrow/circle_segment_helpers/cs_render_helpers.h>
 
 namespace cartocrow::set_visualization {
-CSPolygonSet rectToCSPS(Rectangle<Inexact> r);
-
-template <class Element, class Set>
-struct Zone : public DrawableObject {
-	using Element_handle = typename SetSystem<Element, Set>::Element_handle;
-
-	std::vector<Element_handle> elementHandles;
-	SetSystem<Element, Set>* ss;
-
-	double zonePadding = 5.0;
-
-	Zone(std::vector<Element_handle> elementHandles, SetSystem<Element, Set>* ss) : elementHandles(elementHandles), ss(ss) {};
-
-	double width() const override {
-		if (elementHandles.empty()) return 0;
-
-		double zoneWidth = 0;
-		for (const auto& elmt : elementHandles) {
-			zoneWidth = std::max(zoneWidth, elmt->width());
-		}
-		return zoneWidth + 2 * zonePadding;
-	}
-	double height() const override {
-		if (elementHandles.empty()) return 0;
-
-		double zoneHeight = 0;
-		for (const auto& elmt : elementHandles) {
-			zoneHeight += elmt->height();
-		}
-		return zoneHeight + 2 * zonePadding;
-	}
-	void draw(renderer::GeometryRenderer& renderer, Point<Inexact> pos) const override {
-		using namespace renderer;
-		if (elementHandles.empty()) return;
-
-		//std::vector<Element> elements;
-
-		//for (const auto& eh : elementHandles) {
-		//	elements.push_back(ss->elements()[eh.index]);
-		//}
-
-		//std::sort(elements.begin(), elements.end(), [](const auto& obj1, const auto& obj2) {
-		//	return obj1 > obj2;
-		//});
-
-		double zoneHeight = 0;
-		double zoneWidth = 0;
-
-		for (const auto& elmt : elementHandles) {
-			zoneHeight += elmt->height();
-			zoneWidth = std::max(zoneWidth, elmt->width());
-		}
-
-		Rectangle<Inexact> r_(pos.x() + zonePadding, pos.y() + zonePadding, pos.x() + zoneWidth + zonePadding, pos.y() + zoneHeight + zonePadding);
-		auto card = approximateDilate(rectToCSPS(r_), zonePadding);
-
-		renderer.setFill(Color(250, 250, 250));
-		renderer.setMode(GeometryRenderer::fill);
-		renderer.draw(renderPath(card));
-
-		renderer.setMode(GeometryRenderer::stroke);
-		renderer.setFill({ 0, 0, 0 });
-		renderer.setStroke({ 0, 0, 0 }, 1.0);
-
-		double y = pos.y();
-		for (const auto& elmt : elementHandles) {
-			elmt->draw(renderer, { pos.x() + zonePadding, y + zonePadding});
-			y += elmt->height();
-		}
-
-	}
-};
-
 template<class Element, class Set>
 class ComED {
 public:

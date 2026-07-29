@@ -1,7 +1,9 @@
 #pragma once
 
-namespace color_palettes {
-std::vector<Color> tableau_20{
+#include <cartocrow/core/core.h>
+
+namespace cartocrow::color_palettes {
+inline std::vector<Color> tableau_20{
 	{31,119,180}, {174,199,232},
 	{255,127,14}, {255,187,120},
 	{44,160,44},  {152,223,138},

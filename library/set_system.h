@@ -25,6 +25,10 @@ public:
             return ptr.operator->();
         }
 
+        Element& operator*() const {
+            return *ptr;
+        }
+
         bool operator==(const Element_handle& other) const {
             return index == other.index;
         }
@@ -120,6 +124,24 @@ public:
 
     const auto& elementsOf(Set_handle sh) const {
         return m_setsToElements[sh.index];
+    }
+
+    std::vector<Set_handle> commonSets(Element_handle h1, Element_handle h2) {
+        std::vector<Set_handle> common;
+
+        auto sets1 = setsOf(h1);
+        auto sets2 = setsOf(h2);
+
+        for (auto set1 : sets1) {
+            for (auto set2 : sets2) {
+                if (set1.index > set2.index) continue;
+                if (set1.index == set2.index) {
+                    common.push_back(set1);
+                }
+            }
+        }
+
+        return common;
     }
 
     SetSystem<Set, Element> dual() {

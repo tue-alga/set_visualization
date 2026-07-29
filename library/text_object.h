@@ -33,16 +33,17 @@ private:
 
     void computeLayout();
 
+    std::strong_ordering compare_same_type(const DrawableObject& other) const override {
+        return m_text <=> static_cast<const TextObject&>(other).m_text;
+    }
 public:
     double ascent() const { return m_ascent; }
 
-    auto operator<=>(const TextObject& other) const {
-        return m_text <=> other.m_text;
-    }
-
     void draw(renderer::GeometryRenderer& renderer, Point<Inexact> pos) const override {
         using namespace renderer;
-        auto& w = dynamic_cast<GeometryWidget&>(renderer);
+        auto* wP = dynamic_cast<GeometryWidget*>(&renderer);
+        if (wP == nullptr) return;
+        auto& w = *wP;
         QFont f(QString::fromStdString(font().family));
         f.setPixelSize(font().pixelSize);
         w.setTextFont(f);
