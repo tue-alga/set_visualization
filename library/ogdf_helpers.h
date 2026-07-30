@@ -26,12 +26,12 @@ void scaleNonOverlapping(ogdf::GraphAttributes &GA, double factor);
 void translateGraph(ogdf::GraphAttributes &GA, double dx, double dy);
 void centerGraphAtOrigin(ogdf::GraphAttributes &GA);
 void runKamadaKawai(ogdf::GraphAttributes& GA);
-void runOrthogonal(ogdf::GraphAttributes& GA);
+void runOrthogonal(ogdf::GraphAttributes& GA, double separation, double overhang);
 std::vector<Point<Inexact>> getPoints(ogdf::Graph& G, ogdf::GraphAttributes& GA);
 std::vector<Polyline<Inexact>> getPolylines(ogdf::Graph& G, ogdf::GraphAttributes& GA);
 std::vector<Segment<Inexact>> getSegments(ogdf::Graph& G, ogdf::GraphAttributes& GA);
 std::pair<std::shared_ptr<ogdf::Graph>, std::shared_ptr<ogdf::GraphAttributes>>
 computeSpanningTreeGraph(const ogdf::Graph& G,
                          const ogdf::GraphAttributes& GA);
-bool edgeExists(ogdf::node u, ogdf::node v);
+ogdf::edge edgeExists(ogdf::node u, ogdf::node v);
 }

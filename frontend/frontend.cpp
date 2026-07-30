@@ -6,6 +6,7 @@
 #include "library/read_csv.h"
 
 #include <cartocrow/renderer/painting_renderer.h>
+#include <cartocrow/widgets/double_slider.h>
 
 #include <iostream>
 
@@ -16,6 +17,7 @@
 #include <QFileDialog>
 #include <QApplication>
 #include <QSpinBox>
+#include <QLabel>
 
 using namespace cartocrow;
 using namespace cartocrow::set_visualization;
@@ -48,10 +50,28 @@ void Frontend::update() {
     } else if (cur == "Zone graph KK") {
         run(m_ss_zone, ::runKamadaKawai, cur.toStdString());
     } else if (cur == "Zone graph orthogonal") {
-        run(m_ss_zone, ::runOrthogonal, cur.toStdString());
+        run(m_ss_zone, [](auto& GA) { runOrthogonal(GA, 20, 10); }, cur.toStdString());
     } else {
         std::cerr << "Unknown layout!" << std::endl;
     }
+}
+
+void Frontend::updateKelpPaintings() {
+    std::visit([this](auto& sup) {
+        auto copy = m_supportGA;
+        scaleGraph(copy, m_scale);
+        sup->m_GA = copy;
+        auto kelpPainting = 
+            std::make_shared<
+                SetSystemGraphKelpPainting<
+                    typename std::remove_reference_t<decltype(*sup)>::Set_System
+                >
+            >(sup, colors, m_padding, m_smoothing); 
+        m_kelpPainting = kelpPainting;
+        m_renderer->clear();
+        m_renderer->addPainting(kelpPainting, std::string(""));
+        m_renderer->repaint();
+        }, m_setSystemGraphSupport);
 }
 
 Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
@@ -100,6 +120,51 @@ Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
     seedSpinBox->setMinimum(0);
     seedSpinBox->setMaximum(100);
     vLayout->addWidget(seedSpinBox);
+
+    auto paddingSliderLabel = new QLabel("Padding");
+    vLayout->addWidget(paddingSliderLabel);
+    auto paddingSlider = new DoubleSlider();
+    paddingSlider->setOrientation(Qt::Horizontal);
+    vLayout->addWidget(paddingSlider);
+    paddingSlider->setMinimum(1);
+    paddingSlider->setMaximum(20);
+    paddingSlider->setValue(10);
+    m_padding = paddingSlider->value();
+
+    auto smoothingSliderLabel = new QLabel("Smoothing");
+    vLayout->addWidget(smoothingSliderLabel);
+    auto smoothingSlider = new DoubleSlider();
+    smoothingSlider->setOrientation(Qt::Horizontal);
+    vLayout->addWidget(smoothingSlider);
+    smoothingSlider->setMinimum(1);
+    smoothingSlider->setMaximum(20);
+    smoothingSlider->setValue(10);
+    m_smoothing = smoothingSlider->value();
+
+    auto scalingSliderLabel = new QLabel("Scaling");
+    vLayout->addWidget(scalingSliderLabel);
+    auto scalingSlider = new DoubleSlider();
+    scalingSlider->setOrientation(Qt::Horizontal);
+    vLayout->addWidget(scalingSlider);
+    scalingSlider->setMinimum(0);
+    scalingSlider->setMaximum(10);
+    scalingSlider->setValue(1);
+    m_scale = scalingSlider->value();
+
+    connect(paddingSlider, &DoubleSlider::valueChanged, [this](double v) {
+        m_padding = v;
+        update();
+    });
+
+    connect(smoothingSlider, &DoubleSlider::valueChanged, [this](double v) {
+        m_smoothing = v;
+        updateKelpPaintings();
+    });
+
+    connect(scalingSlider, &DoubleSlider::valueChanged, [this](double v) {
+        m_scale = v;
+        updateKelpPaintings();
+    });
 
     connect(seedSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), [this, seedSpinBox]() {
         m_seed = seedSpinBox->value();

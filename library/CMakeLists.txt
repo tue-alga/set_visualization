@@ -13,6 +13,10 @@ set(HEADERS
 	comed.h
 	ogdf_helpers.h
 	helpers.h
+	set_system_graph.h
+	set_system_graph_support.h
+	set_system_graph_kelp_painting.h
+	set_system_graph_simple_painting.h
 )
 
 add_library(set_visualization ${SOURCES})

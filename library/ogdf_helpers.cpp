@@ -1,14 +1,14 @@
 #include "ogdf_helpers.h"
 
 namespace cartocrow {
-bool edgeExists(ogdf::node u, ogdf::node v)
+ogdf::edge edgeExists(ogdf::node u, ogdf::node v)
 {
     for (ogdf::adjEntry adj : u->adjEntries) {
         if (adj->twinNode() == v) {
-            return true;
+            return adj->theEdge();
         }
     }
-    return false;
+    return nullptr;
 }
 
 double minimumNonOverlappingScale(const ogdf::GraphAttributes &GA) {
@@ -123,7 +123,7 @@ void runKamadaKawai(ogdf::GraphAttributes& GA) {
     centerGraphAtOrigin(GA);
 }
 
-void runOrthogonal(ogdf::GraphAttributes& GA) {
+void runOrthogonal(ogdf::GraphAttributes& GA, double separation, double overhang) {
     using namespace ogdf;
 
     PlanarizationLayout pl;
@@ -142,11 +142,17 @@ void runOrthogonal(ogdf::GraphAttributes& GA) {
     pl.setEmbedder(emb);
  
     OrthoLayout *ol = new OrthoLayout;
-    ol->separation(20.0);
-    ol->cOverhang(0.4);
+    ol->separation(separation);
+    ol->cOverhang(overhang);
     pl.setPlanarLayouter(ol);
+
+    //ol->scaling(true);
  
     pl.call(GA);
+
+    //std::cout << "Scaling: " << ol->scaling() << std::endl;
+    //std::cout << "Margin: " << ol->margin() << std::endl;
+    //std::cout << "Progressive: " << ol->progressive() << std::endl;
 
     centerGraphAtOrigin(GA);
 }
