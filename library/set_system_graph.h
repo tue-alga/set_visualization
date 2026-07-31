@@ -71,22 +71,32 @@ struct SetSystemGraph {
         using namespace ogdf;
 
         std::vector<node> nodes;
+
+        ogdf::NodeArray<std::optional<ogdf::node>> ogNodeToNew(m_G);
         
-        for (auto eh : m_ss.elementsOf(sh)) {
-            nodes.push_back(G.newNode());
-            elementHandles[nodes.back()] = eh;
+        for (const auto& ogNode : m_G.nodes) {
+            auto eh = *m_elementHandles[ogNode];
+            if (!m_ss.isElementOf(eh, sh)) continue;
+            auto newNode = G.newNode();
+            ogNodeToNew[ogNode] = newNode;
+            elementHandles[newNode] = eh;
+
             if (m_GA.has(ogdf::GraphAttributes::nodeGraphics)) {
-                auto ogNode = m_elmntIndexToNode[eh.index];
-                GA.width(nodes.back()) = m_GA.width(ogNode);
-                GA.height(nodes.back()) = m_GA.height(ogNode);
-                GA.x(nodes.back()) = m_GA.x(ogNode);
-                GA.y(nodes.back()) = m_GA.y(ogNode);
+                GA.width(newNode) = m_GA.width(ogNode);
+                GA.height(newNode) = m_GA.height(ogNode);
+                GA.x(newNode) = m_GA.x(ogNode);
+                GA.y(newNode) = m_GA.y(ogNode);
             }
         }
 
-        for (int i = 0; i < nodes.size(); ++i) {
-            for (int j = i + 1; j < nodes.size(); ++j) {
-                G.newEdge(nodes[i], nodes[j]);
+        for (const auto& ogEdge : m_G.edges) {
+            auto s = ogNodeToNew[ogEdge->source()];
+            auto t = ogNodeToNew[ogEdge->target()];
+            if (!s || !t) continue;
+            
+            auto newEdge = G.newEdge(*s, *t);
+            if (m_GA.has(ogdf::GraphAttributes::edgeGraphics)) {
+                GA.bends(newEdge) = m_GA.bends(ogEdge);
             }
         }
 

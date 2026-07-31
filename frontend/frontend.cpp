@@ -16,6 +16,7 @@
 #include <QPushButton>
 #include <QFileDialog>
 #include <QApplication>
+#include <QCheckBox>
 #include <QSpinBox>
 #include <QLabel>
 
@@ -37,6 +38,8 @@ void Frontend::updateZoneSetSystem() {
             m_ss_zone.addElementToSet(eh, ss_zone_shs[set.index]);
         }
 	}
+
+    m_ss_zone = m_ss_zone.sortedOnSetSize();
 }
 
 void Frontend::update() {
@@ -46,11 +49,11 @@ void Frontend::update() {
 
     auto cur = m_layoutCB->currentText();
     if (cur == "Element graph KK") {
-        run(m_ss, ::runKamadaKawai, cur.toStdString());
+        run(m_ss, ::runKamadaKawai, cur.toStdString(), m_layoutSupport->isChecked());
     } else if (cur == "Zone graph KK") {
-        run(m_ss_zone, ::runKamadaKawai, cur.toStdString());
+        run(m_ss_zone, ::runKamadaKawai, cur.toStdString(), m_layoutSupport->isChecked());
     } else if (cur == "Zone graph orthogonal") {
-        run(m_ss_zone, [](auto& GA) { runOrthogonal(GA, 20, 10); }, cur.toStdString());
+        run(m_ss_zone, [](auto& GA) { runOrthogonal(GA, 20, 10); }, cur.toStdString(), m_layoutSupport->isChecked());
     } else {
         std::cerr << "Unknown layout!" << std::endl;
     }
@@ -96,7 +99,7 @@ Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
         QString startDir = ".";
         std::filesystem::path filePath = QFileDialog::getOpenFileName(this, tr("Select input file"), startDir, tr("CSV (*.csv)")).toStdString();
         if (filePath == "") return;
-        m_ss = readSetSystemCSV(filePath);
+        m_ss = readSetSystemCSV(filePath).sortedOnSetSize();
         update();
 
         std::stringstream ss;
@@ -146,10 +149,17 @@ Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
     auto scalingSlider = new DoubleSlider();
     scalingSlider->setOrientation(Qt::Horizontal);
     vLayout->addWidget(scalingSlider);
-    scalingSlider->setMinimum(0);
-    scalingSlider->setMaximum(10);
+    scalingSlider->setMinimum(0.1);
+    scalingSlider->setMaximum(1.2);
     scalingSlider->setValue(1);
     m_scale = scalingSlider->value();
+
+    m_layoutSupport = new QCheckBox("Layout support graph?");
+    vLayout->addWidget(m_layoutSupport);
+
+    connect(m_layoutSupport, &QCheckBox::stateChanged, [this]() {
+        update();
+    });
 
     connect(paddingSlider, &DoubleSlider::valueChanged, [this](double v) {
         m_padding = v;

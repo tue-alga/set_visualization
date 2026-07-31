@@ -5,6 +5,7 @@
 #include <cassert>
 #include <unordered_map>
 #include <memory>
+#include <algorithm>
 
 namespace cartocrow::set_visualization {
 template <class Element, class Set>
@@ -126,6 +127,14 @@ public:
         return m_setsToElements[sh.index];
     }
 
+    bool isElementOf(const Element_handle& eh, const Set_handle& sh) const {
+        auto& sets = m_elementToSets[eh.index];
+        for (auto cand : sets) {
+            if (cand == sh) return true;
+        }
+        return false;
+    }
+
     std::vector<Set_handle> commonSets(Element_handle h1, Element_handle h2) {
         std::vector<Set_handle> common;
 
@@ -154,6 +163,27 @@ public:
         t.m_setsToElements = m_elementToSets;
 
         return t;
+    }
+
+    SetSystem<Element, Set> sortedOnSetSize() {
+        SetSystem<Element, Set> copy;
+
+        for (const auto& elmnt : m_elements) {
+            copy.addElement(elmnt);
+        }
+        auto sortedSetHandles = setHandles();
+        std::sort(sortedSetHandles.begin(), sortedSetHandles.end(), [this](const Set_handle& sh1, const Set_handle& sh2) { 
+            return m_setsToElements[sh1.index].size() > m_setsToElements[sh2.index].size();
+        });
+
+        for (auto sh : sortedSetHandles) {
+            auto newSh = copy.addSet(sh.ptr);
+            for (const auto& elmnt : m_setsToElements[sh.index]) {
+                copy.addElementToSet(elmnt, newSh); 
+            }
+        }
+
+        return copy;
     }
 
     struct VectorHash {

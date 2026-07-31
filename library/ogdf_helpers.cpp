@@ -168,21 +168,27 @@ std::vector<Point<Inexact>> getPoints(ogdf::Graph& G, ogdf::GraphAttributes& GA)
     return points;
 }
 
-std::vector<Polyline<Inexact>> getPolylines(ogdf::Graph& G, ogdf::GraphAttributes& GA) {
+Polyline<Inexact> getPolyline(const ogdf::edge& edge, const ogdf::GraphAttributes& GA) {
+    auto ogdfPolyline = GA.bends(edge);
+    Polyline<Inexact> pl;
+    auto s = edge->source();
+    auto t = edge->target();
+    Point<Inexact> sPt{GA.x(s), GA.y(s)};
+    Point<Inexact> tPt{GA.x(t), GA.y(t)};
+    pl.push_back(sPt);
+    for (const auto& pt : ogdfPolyline) {
+        pl.push_back(Point<Inexact>(pt.m_x, pt.m_y));
+    }
+    pl.push_back(tPt);
+
+    return pl;
+}
+
+std::vector<Polyline<Inexact>> getPolylines(const ogdf::Graph& G, const ogdf::GraphAttributes& GA) {
     std::vector<Polyline<Inexact>> pls;
 
     for (auto edge : G.edges) {
-        auto ogdfPolyline = GA.bends(edge);
-        Polyline<Inexact>& pl = pls.emplace_back();
-        auto s = edge->source();
-        auto t = edge->target();
-        Point<Inexact> sPt{GA.x(s), GA.y(s)};
-        Point<Inexact> tPt{GA.x(t), GA.y(t)};
-        pl.push_back(sPt);
-        for (const auto& pt : ogdfPolyline) {
-            pl.push_back(Point<Inexact>(pt.m_x, pt.m_y));
-        }
-        pl.push_back(tPt);
+        pls.push_back(getPolyline(edge, GA));
     }
 
     return pls;

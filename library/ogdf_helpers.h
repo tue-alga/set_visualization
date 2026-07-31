@@ -28,7 +28,8 @@ void centerGraphAtOrigin(ogdf::GraphAttributes &GA);
 void runKamadaKawai(ogdf::GraphAttributes& GA);
 void runOrthogonal(ogdf::GraphAttributes& GA, double separation, double overhang);
 std::vector<Point<Inexact>> getPoints(ogdf::Graph& G, ogdf::GraphAttributes& GA);
-std::vector<Polyline<Inexact>> getPolylines(ogdf::Graph& G, ogdf::GraphAttributes& GA);
+Polyline<Inexact> getPolyline(const ogdf::edge& edge, const ogdf::GraphAttributes& GA);
+std::vector<Polyline<Inexact>> getPolylines(const ogdf::Graph& G, const ogdf::GraphAttributes& GA);
 std::vector<Segment<Inexact>> getSegments(ogdf::Graph& G, ogdf::GraphAttributes& GA);
 std::pair<std::shared_ptr<ogdf::Graph>, std::shared_ptr<ogdf::GraphAttributes>>
 computeSpanningTreeGraph(const ogdf::Graph& G,

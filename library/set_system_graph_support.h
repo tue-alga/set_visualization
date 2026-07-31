@@ -33,8 +33,12 @@ mstApproximateSupport(SetSystemGraph<Set_system>& ssg) {
         elmntIndexToNode.push_back(G.newNode());
         elementHandles[elmntIndexToNode.back()] = eh;
         if (ssg.m_GA.has(ogdf::GraphAttributes::nodeGraphics)) {
-            GA.width(elmntIndexToNode.back()) = ssg.m_GA.width(ssg.m_elmntIndexToNode[eh.index]);
-            GA.height(elmntIndexToNode.back()) = ssg.m_GA.height(ssg.m_elmntIndexToNode[eh.index]);
+            auto& supportNode = elmntIndexToNode.back();
+            auto& ogNode = ssg.m_elmntIndexToNode[eh.index];
+            GA.width(supportNode) = ssg.m_GA.width(ogNode);
+            GA.height(supportNode) = ssg.m_GA.height(ogNode);
+            GA.x(supportNode) = ssg.m_GA.x(ogNode);
+            GA.y(supportNode) = ssg.m_GA.y(ogNode);
         }
     }
 
@@ -43,9 +47,12 @@ mstApproximateSupport(SetSystemGraph<Set_system>& ssg) {
         EdgeArray<double> weights(setGraph->m_G);
 
         for (edge e : setGraph->m_G.edges) {
-            const double dx = setGraph->m_GA.x(e->source()) - setGraph->m_GA.x(e->target());
-            const double dy = setGraph->m_GA.y(e->source()) - setGraph->m_GA.y(e->target());
-            weights[e] = std::sqrt(dx * dx + dy * dy);
+            double len = 0;
+            auto pl = getPolyline(e, setGraph->m_GA);
+            for (int i = 0; i < pl.num_vertices() - 1; ++i) {
+                len += CGAL::sqrt(CGAL::squared_distance(pl.vertex(i), pl.vertex(i+1)));
+            }
+            weights[e] = len;
         }
 
         EdgeArray<bool> isInTree(setGraph->m_G, false);
@@ -58,6 +65,8 @@ mstApproximateSupport(SetSystemGraph<Set_system>& ssg) {
             if (isInTree[e]) {
                 auto existing = edgeExists(u, v);
                 auto edge = existing == nullptr ? G.newEdge(u, v) : existing;
+                
+                GA.bends(edge) = setGraph->m_GA.bends(e);
                 sup->m_edgeToSets[edge].push_back(sh);
             }
         }

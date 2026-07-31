@@ -3,6 +3,7 @@
 #include <QMainWindow>
 #include <QObject>
 #include <QComboBox>
+#include <QCheckBox>
 
 #include <cartocrow/renderer/geometry_widget.h>
 
@@ -38,6 +39,8 @@ private:
     double m_padding;
     double m_smoothing;
     double m_scale;
+
+    QCheckBox* m_layoutSupport;
 
     using KelpPainting = std::variant<
             std::shared_ptr<
@@ -75,7 +78,7 @@ private:
     void updateKelpPaintings();
 
     template <class Set_system>
-    void run(Set_system& ss, std::function<void(ogdf::GraphAttributes&)> layout, std::string name) {
+    void run(Set_system& ss, std::function<void(ogdf::GraphAttributes&)> layout, std::string name, bool layoutSupport) {
         ogdf::setSeed(m_seed);
 
         using namespace ogdf;
@@ -102,10 +105,12 @@ private:
             //m_renderer->addPainting([support](GeometryRenderer& r) { 
             //    support->draw(r, colors);
             //}, name + ": Support" + std::to_string(supportIter));
-            layout(support->m_GA);
-            scaleNonOverlapping(support->m_GA, 1.05);
+            if (layoutSupport) {
+                layout(support->m_GA);
+                scaleNonOverlapping(support->m_GA, 1.05);
+            }
             ++supportIter;
-        } while (supportIter < supportIters);
+        } while (layoutSupport && supportIter < supportIters);
 
         auto bbox2 = support->bbox();
 
