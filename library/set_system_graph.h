@@ -13,24 +13,36 @@ struct SetGraph {
     ogdf::Graph m_G;
     ogdf::GraphAttributes m_GA;
     typename Set_system::Set_handle m_setHandle;
-    ogdf::NodeArray<std::optional<typename Set_system::Element_handle>> m_elementHandles;
+    ogdf::NodeArray<std::optional<std::variant<typename Set_system::Element_handle, typename Set_system::Set_handle>>> m_setSystemHandles;
 
     SetGraph(typename Set_system::Set_handle setHandle) : m_setHandle(setHandle), m_GA(m_G, ogdf::GraphAttributes::nodeGraphics | ogdf::GraphAttributes::nodeType |
-          ogdf::GraphAttributes::edgeGraphics | ogdf::GraphAttributes::edgeType), m_elementHandles(m_G) {};
+          ogdf::GraphAttributes::edgeGraphics | ogdf::GraphAttributes::edgeType), m_setSystemHandles(m_G) {};
 };
 
 template <class Set_system>
 struct SetSystemGraph {
-    Set_system& m_ss;
+    const Set_system& m_ss;
     ogdf::Graph m_G;
     ogdf::GraphAttributes m_GA;
 
-    // Map from set system element index to node
+    // Map from set system to node
     std::vector<ogdf::node> m_elmntIndexToNode;
-    ogdf::NodeArray<std::optional<typename Set_system::Element_handle>> m_elementHandles;
+    std::vector<ogdf::node> m_setIndexToNode;
+
+    // Map from node to set system
+    ogdf::NodeArray<std::optional<std::variant<typename Set_system::Element_handle, typename Set_system::Set_handle>>> m_setSystemHandles;
     
-    SetSystemGraph(Set_system& ss) : m_ss(ss), m_GA(m_G, ogdf::GraphAttributes::nodeGraphics | ogdf::GraphAttributes::nodeType |
-          ogdf::GraphAttributes::edgeGraphics | ogdf::GraphAttributes::edgeType), m_elementHandles(m_G) {};
+    SetSystemGraph(const Set_system& ss) : m_ss(ss), m_GA(m_G, ogdf::GraphAttributes::nodeGraphics | ogdf::GraphAttributes::nodeType |
+          ogdf::GraphAttributes::edgeGraphics | ogdf::GraphAttributes::edgeType), m_setSystemHandles(m_G) {};
+
+    ogdf::node handleToNode(std::variant<typename Set_system::Element_handle, typename Set_system::Set_handle>& handle) {
+        if (auto* ehP = std::get_if<typename Set_system::Element_handle>(&handle)) {
+            return m_elmntIndexToNode[ehP->index];
+        } else if (auto* shP = std::get_if<typename Set_system::Set_handle>(&handle)) {
+            return m_setIndexToNode[shP->index];
+        }
+        throw std::runtime_error("Unknown variant type!");
+    }
 
     Box bbox() {
         auto points = getPoints(m_G, m_GA);
@@ -58,15 +70,26 @@ struct SetSystemGraph {
     edgeToSets(ogdf::edge edge) {
         auto s = edge->source();
         auto t = edge->target();
-
-        return m_ss.commonSets(*m_elementHandles[s], *m_elementHandles[t]);
+        if (std::holds_alternative<typename Set_system::Set_handle>(*m_setSystemHandles[s]) || std::holds_alternative<typename Set_system::Set_handle>(*m_setSystemHandles[t])) {
+            std::vector<typename Set_system::Set_handle> sets;
+            if (std::holds_alternative<typename Set_system::Set_handle>(*m_setSystemHandles[s])) {
+                sets.push_back(std::get<typename Set_system::Set_handle>(*m_setSystemHandles[s]));
+            }
+            if (std::holds_alternative<typename Set_system::Set_handle>(*m_setSystemHandles[t])) {
+                sets.push_back(std::get<typename Set_system::Set_handle>(*m_setSystemHandles[t]));
+            }
+            return sets;
+        }
+        auto sElmnt = std::get<typename Set_system::Element_handle>(*m_setSystemHandles[s]);
+        auto tElmnt = std::get<typename Set_system::Element_handle>(*m_setSystemHandles[t]);
+        return m_ss.commonSets(sElmnt, tElmnt);
     }
 
     std::shared_ptr<SetGraph<Set_system>> getSetGraph(typename Set_system::Set_handle sh) {
         auto setGraph = std::make_shared<SetGraph<Set_system>>(sh);
         auto& G = setGraph->m_G;
         auto& GA = setGraph->m_GA;
-        auto& elementHandles = setGraph->m_elementHandles;
+        auto& setSystemHandles = setGraph->m_setSystemHandles;
 
         using namespace ogdf;
 
@@ -75,11 +98,18 @@ struct SetSystemGraph {
         ogdf::NodeArray<std::optional<ogdf::node>> ogNodeToNew(m_G);
         
         for (const auto& ogNode : m_G.nodes) {
-            auto eh = *m_elementHandles[ogNode];
-            if (!m_ss.isElementOf(eh, sh)) continue;
+            auto h = *m_setSystemHandles[ogNode];
+            if (auto shP = std::get_if<typename Set_system::Set_handle>(&h)) {
+                if (*shP != sh) {
+                    continue;
+                }
+            }
+            if (auto ehP = std::get_if<typename Set_system::Element_handle>(&h)) {
+                if (!m_ss.isElementOf(*ehP, sh)) continue;
+            }
             auto newNode = G.newNode();
             ogNodeToNew[ogNode] = newNode;
-            elementHandles[newNode] = eh;
+            setSystemHandles[newNode] = h;
 
             if (m_GA.has(ogdf::GraphAttributes::nodeGraphics)) {
                 GA.width(newNode) = m_GA.width(ogNode);
@@ -104,7 +134,7 @@ struct SetSystemGraph {
     }
 
     std::shared_ptr<SetSystemGraph<Set_system>>
-    static element2Section(Set_system& ss, double padding) {
+    static element2Section(const Set_system& ss, double padding) {
         using namespace ogdf;
 
         auto ssg = std::make_shared<SetSystemGraph<Set_system>>(ss);
@@ -117,7 +147,7 @@ struct SetSystemGraph {
 
         for (const auto& elmntHandle : elementHandles) {
             elmntIndexToNode.push_back(G.newNode());
-            ssg->m_elementHandles[elmntIndexToNode.back()] = elmntHandle;
+            ssg->m_setSystemHandles[elmntIndexToNode.back()] = elmntHandle;
         }
 
         for (int hI = 0; hI < elementHandles.size(); ++hI) {
@@ -141,6 +171,47 @@ struct SetSystemGraph {
             GA.x(v) = 0;
             GA.y(v) = 0;
             ++index;
+        }
+
+        return ssg;
+    }
+
+    std::shared_ptr<SetSystemGraph<Set_system>>
+    static bipartite(const Set_system& ss, double padding) {
+        using namespace ogdf;
+
+        auto ssg = std::make_shared<SetSystemGraph<Set_system>>(ss);
+        ogdf::Graph& G = ssg->m_G;
+        ogdf::GraphAttributes& GA = ssg->m_GA;
+        auto& elmntIndexToNode = ssg->m_elmntIndexToNode;
+        auto& setIndexToNode = ssg->m_setIndexToNode;
+
+        for (const auto& eh : ss.elementHandles()) {
+            elmntIndexToNode.push_back(G.newNode());
+            auto& newNode = elmntIndexToNode.back();
+            ssg->m_setSystemHandles[elmntIndexToNode.back()] = eh;
+
+            auto maxPadding = ss.setsOf(eh).size() * padding;
+            GA.width(newNode) = eh->width() + 2 * maxPadding;
+            GA.height(newNode) = eh->height() + 2 * maxPadding;
+            GA.x(newNode) = 0;
+            GA.y(newNode) = 0;
+        }
+
+        for (const auto& sh : ss.setHandles()) {
+            setIndexToNode.push_back(G.newNode());
+            auto& newNode = setIndexToNode.back();
+
+            GA.width(newNode) = sh->width() + 2 * padding;
+            GA.height(newNode) = sh->height() + 2 * padding;
+            GA.x(newNode) = 0;
+            GA.y(newNode) = 0;
+
+            ssg->m_setSystemHandles[newNode] = sh;
+
+            for (const auto& eh : ss.elementsOf(sh)) {
+                G.newEdge(newNode, elmntIndexToNode[eh.index]);
+            }
         }
 
         return ssg;

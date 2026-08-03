@@ -85,7 +85,7 @@ readSetSystemCSV(const std::filesystem::path& path)
     std::vector<typename SS::Set_handle> setHandles;
 
     for (size_t j = 1; j < header.size(); ++j) {
-        setHandles.push_back(sys.addSet(std::make_shared<TextObject>(trim(header[j]))));
+        setHandles.push_back(sys.addSet(std::make_shared<TextObject>(trim(header[j]), true)));
     }
 
     while (std::getline(in, line)) {

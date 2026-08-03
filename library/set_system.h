@@ -135,7 +135,7 @@ public:
         return false;
     }
 
-    std::vector<Set_handle> commonSets(Element_handle h1, Element_handle h2) {
+    std::vector<Set_handle> commonSets(Element_handle h1, Element_handle h2) const {
         std::vector<Set_handle> common;
 
         auto sets1 = setsOf(h1);
@@ -153,7 +153,7 @@ public:
         return common;
     }
 
-    SetSystem<Set, Element> dual() {
+    SetSystem<Set, Element> dual() const {
         SetSystem<Set, Element> t;
 
         t.m_elements = m_sets;
@@ -165,7 +165,7 @@ public:
         return t;
     }
 
-    SetSystem<Element, Set> sortedOnSetSize() {
+    SetSystem<Element, Set> sortedOnSetSize() const {
         SetSystem<Element, Set> copy;
 
         for (const auto& elmnt : m_elements) {

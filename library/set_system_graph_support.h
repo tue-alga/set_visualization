@@ -9,7 +9,7 @@ struct SetSystemGraphSupport : public SetSystemGraph<Set_system> {
 
     ogdf::EdgeArray<std::vector<typename Set_system::Set_handle>> m_edgeToSets;
 
-    SetSystemGraphSupport(Set_system& ss) : SetSystemGraph<Set_system>(ss), m_edgeToSets(this->m_G) {};
+    SetSystemGraphSupport(const Set_system& ss) : SetSystemGraph<Set_system>(ss), m_edgeToSets(this->m_G) {};
 
     std::vector<typename Set_system::Set_handle>
     edgeToSets(ogdf::edge edge) override {
@@ -26,19 +26,41 @@ mstApproximateSupport(SetSystemGraph<Set_system>& ssg) {
     ogdf::Graph& G = sup->m_G;
     ogdf::GraphAttributes& GA = sup->m_GA;
     auto& elmntIndexToNode = sup->m_elmntIndexToNode;
-    auto& elementHandles = sup->m_elementHandles;
+    auto& setIndexToNode = sup->m_setIndexToNode;
+    auto& setSystemHandles = sup->m_setSystemHandles;
     GA.addAttributes(GraphAttributes::nodeGraphics);
 
-    for (const auto& eh : ssg.m_ss.elementHandles()) {
-        elmntIndexToNode.push_back(G.newNode());
-        elementHandles[elmntIndexToNode.back()] = eh;
+    //for (const auto& eh : ssg.m_ss.elementHandles()) {
+    //    elmntIndexToNode.push_back(G.newNode());
+    //    elementHandles[elmntIndexToNode.back()] = eh;
+    //    if (ssg.m_GA.has(ogdf::GraphAttributes::nodeGraphics)) {
+    //        auto& supportNode = elmntIndexToNode.back();
+    //        auto& ogNode = ssg.m_elmntIndexToNode[eh.index];
+    //        GA.width(supportNode) = ssg.m_GA.width(ogNode);
+    //        GA.height(supportNode) = ssg.m_GA.height(ogNode);
+    //        GA.x(supportNode) = ssg.m_GA.x(ogNode);
+    //        GA.y(supportNode) = ssg.m_GA.y(ogNode);
+    //    }
+    //}
+
+    elmntIndexToNode.resize(ssg.m_ss.elements().size());
+    setIndexToNode.resize(ssg.m_ss.sets().size());
+
+    for (const auto& ogNode : ssg.m_G.nodes) {
+        auto newNode = G.newNode();
+        auto h = ssg.m_setSystemHandles[ogNode];
+        setSystemHandles[newNode] = h;
+        if (auto* ehP = std::get_if<typename Set_system::Element_handle>(&*h)) {
+            elmntIndexToNode[ehP->index] = newNode;
+        } else if (auto* shP = std::get_if<typename Set_system::Set_handle>(&*h)) {
+            setIndexToNode[shP->index] = newNode;
+        }
+
         if (ssg.m_GA.has(ogdf::GraphAttributes::nodeGraphics)) {
-            auto& supportNode = elmntIndexToNode.back();
-            auto& ogNode = ssg.m_elmntIndexToNode[eh.index];
-            GA.width(supportNode) = ssg.m_GA.width(ogNode);
-            GA.height(supportNode) = ssg.m_GA.height(ogNode);
-            GA.x(supportNode) = ssg.m_GA.x(ogNode);
-            GA.y(supportNode) = ssg.m_GA.y(ogNode);
+            GA.width(newNode) = ssg.m_GA.width(ogNode);
+            GA.height(newNode) = ssg.m_GA.height(ogNode);
+            GA.x(newNode) = ssg.m_GA.x(ogNode);
+            GA.y(newNode) = ssg.m_GA.y(ogNode);
         }
     }
 
@@ -59,8 +81,11 @@ mstApproximateSupport(SetSystemGraph<Set_system>& ssg) {
         computeMinST(setGraph->m_G, weights, isInTree);
 
         for (edge e : setGraph->m_G.edges) {
-            auto& u = elmntIndexToNode[setGraph->m_elementHandles[e->source()]->index];
-            auto& v = elmntIndexToNode[setGraph->m_elementHandles[e->target()]->index];
+            auto sourceHandle = *setGraph->m_setSystemHandles[e->source()];
+            auto targetHandle = *setGraph->m_setSystemHandles[e->target()];
+
+            auto u = sup->handleToNode(sourceHandle);
+            auto v = sup->handleToNode(targetHandle);
 
             if (isInTree[e]) {
                 auto existing = edgeExists(u, v);

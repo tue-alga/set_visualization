@@ -32,8 +32,12 @@ class Frontend : public QMainWindow {
 
 private:
 	GeometryWidget* m_renderer;
-	SetSystem<DrawableObject, TextObject> m_ss;
-	SetSystem<Zone<DrawableObject, TextObject>, TextObject> m_ss_zone;
+
+    using SS = SetSystem<DrawableObject, TextObject>;
+    using SSZ = SetSystem<Zone<DrawableObject, TextObject>, TextObject>;
+
+	SS m_ss;
+	SSZ m_ss_zone;
 
     int m_seed = 0;
     double m_padding;
@@ -45,24 +49,24 @@ private:
     using KelpPainting = std::variant<
             std::shared_ptr<
                 SetSystemGraphKelpPainting<
-                    SetSystem<DrawableObject, TextObject>
+                    SS
                 >
             >,
             std::shared_ptr<
                 SetSystemGraphKelpPainting<
-                    SetSystem<Zone<DrawableObject, TextObject>, TextObject>
+                    SSZ
                 >
             >
         >;
 
     using SSG = std::variant<
-        std::shared_ptr<SetSystemGraph<SetSystem<DrawableObject, TextObject>>>,
-        std::shared_ptr<SetSystemGraph<SetSystem<Zone<DrawableObject, TextObject>, TextObject>>>
+        std::shared_ptr<SetSystemGraph<SS>>,
+        std::shared_ptr<SetSystemGraph<SSZ>>
     >;
 
     using SSGS = std::variant<
-        std::shared_ptr<SetSystemGraphSupport<SetSystem<DrawableObject, TextObject>>>,
-        std::shared_ptr<SetSystemGraphSupport<SetSystem<Zone<DrawableObject, TextObject>, TextObject>>>
+        std::shared_ptr<SetSystemGraphSupport<SS>>,
+        std::shared_ptr<SetSystemGraphSupport<SSZ>>
     >;
 
 
@@ -78,15 +82,15 @@ private:
     void updateKelpPaintings();
 
     template <class Set_system>
-    void run(Set_system& ss, std::function<void(ogdf::GraphAttributes&)> layout, std::string name, bool layoutSupport) {
+    void run(const Set_system& ss, std::function<std::shared_ptr<SetSystemGraph<Set_system>>(const Set_system&, double)> ssToGraph, std::function<void(ogdf::GraphAttributes&)> layoutInitial, std::function<void(ogdf::GraphAttributes&)> layoutSupport, std::string name, bool doLayoutSupport) {
         ogdf::setSeed(m_seed);
-
+        
         using namespace ogdf;
-        auto ssg = SetSystemGraph<Set_system>::element2Section(ss, m_padding);
+        auto ssg = ssToGraph(ss, m_padding);
         m_setSystemGraph = ssg;
         auto& GA = ssg->m_GA;
         auto& G = ssg->m_G;
-        layout(GA);
+        layoutInitial(GA);
         scaleNonOverlapping(GA, 1.05);
         auto bbox1 = ssg->bbox();
 
@@ -102,15 +106,13 @@ private:
         std::shared_ptr<SetSystemGraphSupport<Set_system>> support;
         do {
             support = mstApproximateSupport(support == nullptr ? *ssg : *support);
-            //m_renderer->addPainting([support](GeometryRenderer& r) { 
-            //    support->draw(r, colors);
-            //}, name + ": Support" + std::to_string(supportIter));
-            if (layoutSupport) {
-                layout(support->m_GA);
+            m_renderer->addPainting(std::make_shared<SetSystemGraphSimplePainting<Set_system>>(support, m_padding),  name + ": Support" + std::to_string(supportIter));
+            if (doLayoutSupport) {
+                layoutSupport(support->m_GA);
                 scaleNonOverlapping(support->m_GA, 1.05);
             }
             ++supportIter;
-        } while (layoutSupport && supportIter < supportIters);
+        } while (doLayoutSupport && supportIter < supportIters);
 
         auto bbox2 = support->bbox();
 

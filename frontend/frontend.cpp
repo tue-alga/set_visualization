@@ -49,11 +49,15 @@ void Frontend::update() {
 
     auto cur = m_layoutCB->currentText();
     if (cur == "Element graph KK") {
-        run(m_ss, ::runKamadaKawai, cur.toStdString(), m_layoutSupport->isChecked());
+        run<SS>(m_ss, ::SetSystemGraph<SS>::element2Section, ::runKamadaKawai, ::runKamadaKawai, cur.toStdString(), m_layoutSupport->isChecked());
     } else if (cur == "Zone graph KK") {
-        run(m_ss_zone, ::runKamadaKawai, cur.toStdString(), m_layoutSupport->isChecked());
+        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::element2Section, ::runKamadaKawai, ::runKamadaKawai, cur.toStdString(), m_layoutSupport->isChecked());
     } else if (cur == "Zone graph orthogonal") {
-        run(m_ss_zone, [](auto& GA) { runOrthogonal(GA, 20, 10); }, cur.toStdString(), m_layoutSupport->isChecked());
+        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::element2Section, ::runKamadaKawai, [](auto& GA) { runOrthogonal(GA, 20, 10); }, cur.toStdString(), m_layoutSupport->isChecked());
+    } else if (cur == "Bipartite zone graph orthogonal") {
+        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::bipartite, ::runKamadaKawai, [](auto& GA) { runOrthogonal(GA, 20, 10); }, cur.toStdString(), m_layoutSupport->isChecked());
+    } else if (cur == "Bipartite zone graph KK") {
+        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::bipartite, ::runKamadaKawai, ::runKamadaKawai, cur.toStdString(), m_layoutSupport->isChecked());
     } else {
         std::cerr << "Unknown layout!" << std::endl;
     }
@@ -111,6 +115,8 @@ Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
     m_layoutCB->addItem("Zone graph orthogonal");
     m_layoutCB->addItem("Zone graph KK");
     m_layoutCB->addItem("Element graph KK");
+    m_layoutCB->addItem("Bipartite zone graph orthogonal");
+    m_layoutCB->addItem("Bipartite zone graph KK");
     
     vLayout->addWidget(m_layoutCB);
 

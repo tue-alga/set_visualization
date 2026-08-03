@@ -28,7 +28,7 @@ struct Zone : public DrawableObject {
 	std::vector<Element_handle> elementHandles;
 	SetSystem<Element, Set>* ss;
 
-	double zonePadding = 5.0;
+	double zonePadding = 10.0;
 	double columnPadding = 5.0;
 	int numColumns = 1;
 

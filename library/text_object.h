@@ -15,7 +15,7 @@ class TextObject : public DrawableObject {
 public:
     static FontSpec defaultFont;
 
-    TextObject(std::string text, FontSpec font = defaultFont);
+    TextObject(std::string text, bool bold = false, FontSpec font = defaultFont);
 
     double width() const override;
     double height() const override;
@@ -26,6 +26,7 @@ public:
 private:
     std::string m_text;
     FontSpec m_font;
+    bool m_bold;
 
     double m_width = 0.0;
     double m_height = 0.0;
@@ -45,6 +46,7 @@ public:
         if (wP == nullptr) return;
         auto& w = *wP;
         QFont f(QString::fromStdString(font().family));
+        f.setBold(m_bold);
         f.setPixelSize(font().pixelSize);
         w.setTextFont(f);
         w.setTextScaling(true);

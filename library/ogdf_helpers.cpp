@@ -157,7 +157,11 @@ void runOrthogonal(ogdf::GraphAttributes& GA, double separation, double overhang
     centerGraphAtOrigin(GA);
 }
 
-std::vector<Point<Inexact>> getPoints(ogdf::Graph& G, ogdf::GraphAttributes& GA) {
+Point<Inexact> getPoint(const ogdf::node& n, const ogdf::GraphAttributes& GA) {
+    return {GA.x(n) - GA.width(n) / 2, GA.y(n) - GA.height(n) / 2};
+}
+
+std::vector<Point<Inexact>> getPoints(const ogdf::Graph& G, const ogdf::GraphAttributes& GA) {
     using namespace ogdf;
 
     std::vector<Point<Inexact>> points;

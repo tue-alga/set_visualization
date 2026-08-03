@@ -8,8 +8,8 @@
 namespace cartocrow::set_visualization {
 FontSpec TextObject::defaultFont{ "Cambria", 14 };
 
-TextObject::TextObject(std::string text, FontSpec font)
-    : m_text(std::move(text)), m_font(std::move(font))
+TextObject::TextObject(std::string text, bool bold, FontSpec font)
+    : m_text(std::move(text)), m_font(std::move(font)), m_bold(bold)
 {
     computeLayout();
 }
