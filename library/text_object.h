@@ -42,17 +42,19 @@ public:
 
     void draw(renderer::GeometryRenderer& renderer, Point<Inexact> pos) const override {
         using namespace renderer;
-        auto* wP = dynamic_cast<GeometryWidget*>(&renderer);
-        if (wP == nullptr) return;
-        auto& w = *wP;
-        QFont f(QString::fromStdString(font().family));
-        f.setBold(m_bold);
-        f.setPixelSize(font().pixelSize);
-        w.setTextFont(f);
-        w.setTextScaling(true);
-        w.setVerticalTextAlignment(GeometryRenderer::AlignBottom);
-        w.setHorizontalTextAlignment(GeometryRenderer::AlignLeft);
-        w.drawText(pos, text());
+
+        renderer.setVerticalTextAlignment(GeometryRenderer::AlignBottom);
+        renderer.setHorizontalTextAlignment(GeometryRenderer::AlignLeft);
+        renderer.setFontWeight(m_bold);
+        renderer.setFontSize(font().pixelSize);
+        renderer.setFontFamily(font().family);
+
+        if (auto* wP = dynamic_cast<GeometryWidget*>(&renderer)) {
+            auto& w = *wP;
+            w.setTextScaling(true);
+        }
+
+        renderer.drawText(pos, text());
     }
 };
 }
