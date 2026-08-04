@@ -22,12 +22,17 @@ void TextObject::computeLayout() {
     QFont qfont(QString::fromStdString(m_font.family));
     qfont.setPixelSize(m_font.pixelSize);
     qfont.setKerning(true);
+    qfont.setBold(m_bold);
 
     QFontMetricsF metrics(qfont);
 
     QString qtext = QString::fromStdString(m_text);
 
     m_width = metrics.boundingRect(qtext).width();
+    // For some reason the width is about 3/4 character too small for bold text
+    if (m_bold) {
+        m_width += m_width / m_text.size() * 0.75;
+    }
     m_height = metrics.height();
     m_ascent = metrics.ascent();
 }
