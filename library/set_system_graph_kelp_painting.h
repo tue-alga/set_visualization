@@ -6,7 +6,7 @@
 
 namespace cartocrow::set_visualization {
 template<class Set_system>
-class SetSystemGraphKelpPainting : public renderer::GeometryPainting {
+class SetSystemGraphKelpPainting : public GeometryPainting {
 private:
     std::vector<Color> m_colors;
     std::vector<CSPolygonSet> m_setShapes;
@@ -83,13 +83,13 @@ public:
         }
     };
 
-    void paint(renderer::GeometryRenderer& renderer) const override {
+    void paint(GeometryRenderer& renderer) const override {
         auto& m_G = m_ssg->m_G;
         auto& m_GA = m_ssg->m_GA;
         auto& m_ss = m_ssg->m_ss;
         auto& m_setSystemHandles = m_ssg->m_setSystemHandles;
 
-        using namespace cartocrow::renderer;
+        using namespace cartocrow;
 
         auto points = getPoints(m_G, m_GA);
         auto polylines = getPolylines(m_G, m_GA);

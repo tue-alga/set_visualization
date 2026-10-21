@@ -58,8 +58,8 @@ private:
 			return h;
 		}
 
-		void draw(renderer::GeometryRenderer& renderer, Point<Inexact> pos) const override {
-			using namespace renderer;
+		void draw(GeometryRenderer& renderer, Point<Inexact> pos) const override {
+			using namespace cartocrow;
 			renderer.setMode(GeometryRenderer::stroke);
 			renderer.setFill({ 0, 0, 0 });
 			renderer.setStroke({ 0, 0, 0 }, 1.0);
@@ -132,8 +132,8 @@ public:
 		}
 		return h + 2 * zonePadding;
 	}
-	void draw(renderer::GeometryRenderer& renderer, Point<Inexact> pos) const override {
-		using namespace renderer;
+	void draw(GeometryRenderer& renderer, Point<Inexact> pos) const override {
+		using namespace cartocrow;
 		if (elementHandles.empty()) return;
 
 		auto sortedHandles = elementHandles;

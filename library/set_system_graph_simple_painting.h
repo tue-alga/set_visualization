@@ -6,7 +6,7 @@
 
 namespace cartocrow::set_visualization {
 template<class Set_system>
-class SetSystemGraphSimplePainting : public renderer::GeometryPainting {
+class SetSystemGraphSimplePainting : public GeometryPainting {
 private:
     std::shared_ptr<SetSystemGraph<Set_system>> m_ssg;
     double m_padding;
@@ -14,13 +14,13 @@ private:
 public:
     SetSystemGraphSimplePainting(std::shared_ptr<SetSystemGraph<Set_system>> ssg, double padding) : m_ssg(ssg), m_padding(padding) {};
 
-	 void paint(renderer::GeometryRenderer& renderer) const override {
+	 void paint(GeometryRenderer& renderer) const override {
         auto& G = m_ssg->m_G;
         auto& GA = m_ssg->m_GA;
         auto& ss = m_ssg->m_ss;
         auto& setSystemHandles = m_ssg->m_setSystemHandles;
 
-        using namespace cartocrow::renderer;
+        using namespace cartocrow;
 
         auto polylines = getPolylines(G, GA);
 

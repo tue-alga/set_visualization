@@ -40,8 +40,8 @@ private:
 public:
     double ascent() const { return m_ascent; }
 
-    void draw(renderer::GeometryRenderer& renderer, Point<Inexact> pos) const override {
-        using namespace renderer;
+    void draw(GeometryRenderer& renderer, Point<Inexact> pos) const override {
+        using namespace cartocrow;
 
         renderer.setVerticalTextAlignment(GeometryRenderer::AlignBottom);
         renderer.setHorizontalTextAlignment(GeometryRenderer::AlignLeft);

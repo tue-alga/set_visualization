@@ -22,7 +22,6 @@
 #include "colors.h"
 
 using namespace cartocrow;
-using namespace cartocrow::renderer;
 using namespace cartocrow::set_visualization;
 
 inline auto colors = color_palettes::tableau_20;

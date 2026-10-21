@@ -41,8 +41,8 @@ class Base64ImageObject : public DrawableObject {
         const QImage& qimage() const {
             return m_qimage;
         }
-        void draw(renderer::GeometryRenderer& renderer, Point<Inexact> pos) const override {
-            using namespace renderer;
+        void draw(GeometryRenderer& renderer, Point<Inexact> pos) const override {
+            using namespace cartocrow;
             auto& w = dynamic_cast<GeometryWidget&>(renderer);
             double offsetX = (1 - m_scale) / 2 * width();
             double offsetY = (1 - m_scale) / 2 * height();

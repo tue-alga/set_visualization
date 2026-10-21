@@ -57,8 +57,8 @@ private:
 			return groupHeight + 2 * groupPadding();
 		}
 
-		void draw(renderer::GeometryRenderer& renderer, Point<Inexact> pos) const override {
-			using namespace renderer;
+		void draw(GeometryRenderer& renderer, Point<Inexact> pos) const override {
+			using namespace cartocrow;
 			
 			if (!root) {
 				Rectangle<Inexact> r(pos.x(), pos.y(), pos.x() + width(), pos.y() + height());
@@ -168,8 +168,8 @@ public:
 		recompute();
 	}
 
-	void draw(renderer::GeometryRenderer& renderer) {
-		using namespace renderer;
+	void draw(GeometryRenderer& renderer) {
+		using namespace cartocrow;
 		auto& colors = m_settings.colors;
 
 		auto& w = dynamic_cast<GeometryWidget&>(renderer);

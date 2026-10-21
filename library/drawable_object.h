@@ -7,7 +7,7 @@ namespace cartocrow::set_visualization {
 struct DrawableObject {
     virtual double width() const = 0;
     virtual double height() const = 0;
-    virtual void draw(renderer::GeometryRenderer& renderer, Point<Inexact> pos) const = 0;
+    virtual void draw(GeometryRenderer& renderer, Point<Inexact> pos) const = 0;
     Rectangle<Inexact> rectangle(Point<Inexact>& pos) const {
         return {pos.x(), pos.y(), pos.x() + width(), pos.y() + height()};
     }

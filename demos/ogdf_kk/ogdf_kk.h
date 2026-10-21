@@ -8,7 +8,6 @@
 #include <ogdf/basic/Graph.h>
 
 using namespace cartocrow;
-using namespace cartocrow::renderer;
 
 class OGDFKKDemo : public QMainWindow {
 Q_OBJECT
