@@ -28,6 +28,16 @@ void scaleNonOverlapping(ogdf::GraphAttributes &GA, double factor);
 void translateGraph(ogdf::GraphAttributes &GA, double dx, double dy);
 void centerGraphAtOrigin(ogdf::GraphAttributes &GA);
 void runKamadaKawai(ogdf::GraphAttributes& GA);
+// Kamada-Kawai from a random start drawn with the given seed, without OGDF's global random generator, so that it
+// can run on several threads at once with reproducible results.
+void runKamadaKawai(ogdf::GraphAttributes& GA, unsigned seed);
+// How the size of a layout is measured: the area of its bounding box, or the larger of its width and height.
+enum class LayoutSizeCriterion { Area, MaxDimension };
+
+// Size of the bounding box of the layout (node boxes and edge bends) according to the criterion.
+double layoutSize(const ogdf::GraphAttributes& GA, LayoutSizeCriterion criterion);
+
+// Orthogonal layout. For a given graph the result does not depend on the OGDF seed.
 void runOrthogonal(ogdf::GraphAttributes& GA, double separation, double overhang);
 Point<Inexact> getPoint(const ogdf::node& n, const ogdf::GraphAttributes& GA);
 std::vector<Point<Inexact>> getPoints(const ogdf::Graph& G, const ogdf::GraphAttributes& GA);

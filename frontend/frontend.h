@@ -4,6 +4,12 @@
 #include <QObject>
 #include <QComboBox>
 #include <QCheckBox>
+#include <QProgressDialog>
+
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <thread>
 
 #include <cartocrow/renderer/geometry_widget.h>
 
@@ -45,6 +51,16 @@ private:
     bool m_wideEdges = true;
     bool m_diagonalEnds = true;
     bool m_fillGaps = true;
+    int m_orthogonalRuns = 100;
+
+    // Separation of the orthogonal layout: OGDF has one spacing for all edges, so it is chosen for the edge with
+    // the most sets (maxEdgeSets). A thin band for k sets is 2 (k - 0.5) padding wide, and adjacent bands keep a
+    // gap of padding.
+    double orthogonalSeparation(int maxEdgeSets) const {
+        return std::max(20.0, 2 * maxEdgeSets * m_padding);
+    }
+    LayoutSizeCriterion m_layoutSizeCriterion = LayoutSizeCriterion::MaxDimension;
+
 
     QCheckBox* m_layoutSupport;
 
@@ -82,41 +98,114 @@ private:
 	void update();
     void updateZoneSetSystem();
     void updateKelpPaintings();
-
+    // Lays out the set system graph, computes its support and, if doLayoutSupport, lays out the support.
+    // layoutInitial gets a seed; layoutSupport gets a seed and the largest number of sets on one support edge.
+    // With repeats > 1, this is done repeats times with different seeds (run i uses m_seed * 100003 + i) on several
+    // threads, and the run whose support layout is smallest according to m_layoutSizeCriterion is kept (the
+    // lowest run number among equally small ones, so the result does not depend on the threads). A progress
+    // dialog with a Stop button is shown; stopping keeps the best run so far.
     template <class Set_system>
-    void run(const Set_system& ss, std::function<std::shared_ptr<SetSystemGraph<Set_system>>(const Set_system&, double)> ssToGraph, std::function<void(ogdf::GraphAttributes&)> layoutInitial, std::function<void(ogdf::GraphAttributes&)> layoutSupport, std::string name, bool doLayoutSupport) {
-        ogdf::setSeed(m_seed);
-        
+    void run(const Set_system& ss, std::function<std::shared_ptr<SetSystemGraph<Set_system>>(const Set_system&, double)> ssToGraph,
+             std::function<void(ogdf::GraphAttributes&, unsigned)> layoutInitial,
+             std::function<void(ogdf::GraphAttributes&, unsigned, int)> layoutSupport,
+             std::string name, bool doLayoutSupport, int repeats = 1) {
         using namespace ogdf;
-        auto ssg = ssToGraph(ss, m_padding);
-        m_setSystemGraph = ssg;
-        auto& GA = ssg->m_GA;
-        auto& G = ssg->m_G;
-        layoutInitial(GA);
-        scaleNonOverlapping(GA, 1.05);
-        auto bbox1 = ssg->bbox();
 
-        //auto ssgP = std::make_shared<SetSystemGraphKelpPainting<Set_system>>(ssg, colors, m_padding, m_smoothing);
-        //m_renderer->addPainting(ssgP, name);
+        // OGDF's global random generator is still used inside the orthogonal layout (only for non-planar
+        // graphs); it is seeded once here.
+        ogdf::setSeed(m_seed);
+
+        struct RunResult {
+            int run = -1;
+            double size = std::numeric_limits<double>::infinity();
+            std::shared_ptr<SetSystemGraph<Set_system>> ssg;
+            std::shared_ptr<SetSystemGraphSupport<Set_system>> support;
+        };
+        auto better = [](const RunResult& a, const RunResult& b) {
+            if (!a.support) return false;
+            if (!b.support) return true;
+            return a.size < b.size || (a.size == b.size && a.run < b.run);
+        };
+
+        // One run. It only reads shared state, so runs can execute on several threads at once.
+        auto computeRun = [&](int r) {
+            // Large stride, so that the runs for consecutive base seeds do not share seeds.
+            unsigned seed = static_cast<unsigned>(repeats > 1 ? m_seed * 100003 + r : m_seed);
+            RunResult result;
+            result.run = r;
+            result.ssg = ssToGraph(ss, m_padding);
+            layoutInitial(result.ssg->m_GA, seed);
+            scaleNonOverlapping(result.ssg->m_GA, 1.05);
+
+            result.support = mstApproximateSupport(*result.ssg);
+            if (doLayoutSupport) {
+                int maxEdgeSets = 1;
+                for (auto e : result.support->m_G.edges) {
+                    maxEdgeSets = std::max(maxEdgeSets, static_cast<int>(result.support->edgeToSets(e).size()));
+                }
+                layoutSupport(result.support->m_GA, seed, maxEdgeSets);
+                scaleNonOverlapping(result.support->m_GA, 1.05);
+            }
+            result.size = layoutSize(result.support->m_GA, m_layoutSizeCriterion);
+            return result;
+        };
+
+        RunResult best;
+        if (repeats <= 1) {
+            best = computeRun(0);
+        } else {
+            QProgressDialog dialog("Computing layouts...", "Stop", 0, repeats, this);
+            dialog.setWindowModality(Qt::WindowModal);
+            // Showing the dialog window takes about half a second, more than the layouts often take, so it is only
+            // shown when they take longer than that.
+            dialog.setMinimumDuration(500);
+
+            // Each worker takes the next run number until all runs are taken or Stop is pressed, and keeps its
+            // best result. Run 0 is always computed, so that there is a result.
+            std::atomic<int> next{0};
+            std::atomic<int> done{0};
+            std::atomic<bool> stop{false};
+            int threads = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+            threads = std::min(threads, repeats);
+            std::vector<std::future<RunResult>> workers;
+            for (int t = 0; t < threads; ++t) {
+                workers.push_back(std::async(std::launch::async, [&]() {
+                    RunResult workerBest;
+                    while (true) {
+                        int r = next++;
+                        if (r >= repeats || (r > 0 && stop)) break;
+                        auto result = computeRun(r);
+                        if (better(result, workerBest)) workerBest = std::move(result);
+                        ++done;
+                    }
+                    return workerBest;
+                }));
+            }
+
+            // The main thread only updates the dialog, a few times per second.
+            for (auto& worker : workers) {
+                while (worker.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready) {
+                    int d = done;
+                    dialog.setLabelText(QString("Computed %1 of %2 layouts").arg(d).arg(repeats));
+                    dialog.setValue(d);
+                    if (dialog.wasCanceled()) stop = true;
+                }
+            }
+            for (auto& worker : workers) {
+                auto result = worker.get();
+                if (better(result, best)) best = std::move(result);
+            }
+        }
+
+        auto ssg = best.ssg;
+        auto support = best.support;
+
+        m_setSystemGraph = ssg;
+        auto bbox1 = ssg->bbox();
 
         auto ssgP = std::make_shared<SetSystemGraphSimplePainting<Set_system>>(ssg, m_padding);
         m_renderer->addPainting(ssgP, name);
-
-        int supportIters = 10;
-        int supportIter = 0;
-
-        std::shared_ptr<SetSystemGraphSupport<Set_system>> support;
-        do {
-            support = mstApproximateSupport(support == nullptr ? *ssg : *support);
-            m_renderer->addPainting(std::make_shared<SetSystemGraphSimplePainting<Set_system>>(support, m_padding),  name + ": Support" + std::to_string(supportIter));
-            if (doLayoutSupport) {
-                layoutSupport(support->m_GA);
-                scaleNonOverlapping(support->m_GA, 1.05);
-            }
-            ++supportIter;
-        } while (doLayoutSupport && supportIter < supportIters);
-
-        auto bbox2 = support->bbox();
+        m_renderer->addPainting(std::make_shared<SetSystemGraphSimplePainting<Set_system>>(support, m_padding), name + ": Support0");
 
         m_setSystemGraphSupport = support;
         m_supportGA = support->m_GA;

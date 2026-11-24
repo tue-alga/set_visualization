@@ -19,6 +19,7 @@
 #include <QCheckBox>
 #include <QSpinBox>
 #include <QLabel>
+#include <QProgressDialog>
 
 using namespace cartocrow;
 using namespace cartocrow::set_visualization;
@@ -45,19 +46,29 @@ void Frontend::updateZoneSetSystem() {
 void Frontend::update() {
     m_renderer->clear();
 
+    auto cur = m_layoutCB->currentText();
+
     updateZoneSetSystem();
 
-    auto cur = m_layoutCB->currentText();
+    auto kk = [](ogdf::GraphAttributes& GA, unsigned seed) { runKamadaKawai(GA, seed); };
+    auto kkSupport = [](ogdf::GraphAttributes& GA, unsigned seed, int) { runKamadaKawai(GA, seed); };
+    auto orthogonalSupport = [this](ogdf::GraphAttributes& GA, unsigned, int maxEdgeSets) {
+        runOrthogonal(GA, orthogonalSeparation(maxEdgeSets), 10);
+    };
+    // The orthogonal layout does not depend on the seed, so different runs come from different KK layouts and
+    // therefore different supports.
+    int orthogonalRepeats = m_layoutSupport->isChecked() ? m_orthogonalRuns : 1;
+
     if (cur == "Element graph KK") {
-        run<SS>(m_ss, ::SetSystemGraph<SS>::element2Section, ::runKamadaKawai, ::runKamadaKawai, cur.toStdString(), m_layoutSupport->isChecked());
+        run<SS>(m_ss, ::SetSystemGraph<SS>::element2Section, kk, kkSupport, cur.toStdString(), m_layoutSupport->isChecked());
     } else if (cur == "Zone graph KK") {
-        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::element2Section, ::runKamadaKawai, ::runKamadaKawai, cur.toStdString(), m_layoutSupport->isChecked());
+        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::element2Section, kk, kkSupport, cur.toStdString(), m_layoutSupport->isChecked());
     } else if (cur == "Zone graph orthogonal") {
-        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::element2Section, ::runKamadaKawai, [](auto& GA) { runOrthogonal(GA, 20, 10); }, cur.toStdString(), m_layoutSupport->isChecked());
+        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::element2Section, kk, orthogonalSupport, cur.toStdString(), m_layoutSupport->isChecked(), orthogonalRepeats);
     } else if (cur == "Bipartite zone graph orthogonal") {
-        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::bipartite, ::runKamadaKawai, [](auto& GA) { runOrthogonal(GA, 20, 10); }, cur.toStdString(), m_layoutSupport->isChecked());
+        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::bipartite, kk, orthogonalSupport, cur.toStdString(), m_layoutSupport->isChecked(), orthogonalRepeats);
     } else if (cur == "Bipartite zone graph KK") {
-        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::bipartite, ::runKamadaKawai, ::runKamadaKawai, cur.toStdString(), m_layoutSupport->isChecked());
+        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::bipartite, kk, kkSupport, cur.toStdString(), m_layoutSupport->isChecked());
     } else {
         std::cerr << "Unknown layout!" << std::endl;
     }
@@ -164,6 +175,32 @@ Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
     vLayout->addWidget(m_layoutSupport);
 
     connect(m_layoutSupport, &QCheckBox::stateChanged, [this]() {
+        update();
+    });
+
+    auto* orthogonalRunsLabel = new QLabel("Orthogonal layout runs");
+    vLayout->addWidget(orthogonalRunsLabel);
+    auto* orthogonalRunsSpinBox = new QSpinBox();
+    orthogonalRunsSpinBox->setMinimum(1);
+    orthogonalRunsSpinBox->setMaximum(10000);
+    orthogonalRunsSpinBox->setValue(m_orthogonalRuns);
+    vLayout->addWidget(orthogonalRunsSpinBox);
+
+    connect(orthogonalRunsSpinBox, &QSpinBox::editingFinished, [this, orthogonalRunsSpinBox]() {
+        if (orthogonalRunsSpinBox->value() == m_orthogonalRuns) return;
+        m_orthogonalRuns = orthogonalRunsSpinBox->value();
+        update();
+    });
+
+    auto* layoutSizeLabel = new QLabel("Orthogonal layout: keep run with smallest");
+    vLayout->addWidget(layoutSizeLabel);
+    auto* layoutSizeCB = new QComboBox();
+    layoutSizeCB->addItem("Bounding box area");
+    layoutSizeCB->addItem("Bounding box max dimension");
+    vLayout->addWidget(layoutSizeCB);
+
+    connect(layoutSizeCB, QOverload<int>::of(&QComboBox::currentIndexChanged), [this](int index) {
+        m_layoutSizeCriterion = index == 1 ? LayoutSizeCriterion::MaxDimension : LayoutSizeCriterion::Area;
         update();
     });
 

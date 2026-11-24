@@ -2,6 +2,8 @@
 
 #include <ogdf/basic/extended_graph_alg.h>
 
+#include <random>
+
 namespace cartocrow {
 ogdf::edge edgeExists(ogdf::node u, ogdf::node v)
 {
@@ -123,6 +125,58 @@ void runKamadaKawai(ogdf::GraphAttributes& GA) {
     kk.call(GA);
 
     centerGraphAtOrigin(GA);
+}
+
+// Kamada-Kawai on a connected graph, from a random start drawn with rng: the same start as SpringEmbedderKK without
+// a layout (uniform in [0, n] x [0, n]), but from a generator of our own, so that runs on several threads do not
+// share OGDF's global random generator.
+static void runKamadaKawaiConnected(ogdf::GraphAttributes& GA, std::mt19937& rng) {
+    using namespace ogdf;
+
+    double n = GA.constGraph().numberOfNodes();
+    std::uniform_real_distribution<double> coordinate(0.0, n);
+    for (node v : GA.constGraph().nodes) {
+        GA.x(v) = coordinate(rng);
+        GA.y(v) = coordinate(rng);
+    }
+    if (GA.constGraph().numberOfNodes() < 2) return;
+
+    SpringEmbedderKK kk;
+    kk.setUseLayout(true);
+    kk.call(GA);
+}
+
+void runKamadaKawai(ogdf::GraphAttributes& GA, unsigned seed) {
+    std::mt19937 rng(seed);
+    runKamadaKawaiConnected(GA, rng);
+    centerGraphAtOrigin(GA);
+}
+
+double layoutSize(const ogdf::GraphAttributes& GA, LayoutSizeCriterion criterion) {
+    double minX = std::numeric_limits<double>::max();
+    double maxX = std::numeric_limits<double>::lowest();
+    double minY = std::numeric_limits<double>::max();
+    double maxY = std::numeric_limits<double>::lowest();
+
+    for (ogdf::node v : GA.constGraph().nodes) {
+        minX = std::min(minX, GA.x(v) - GA.width(v) / 2);
+        maxX = std::max(maxX, GA.x(v) + GA.width(v) / 2);
+        minY = std::min(minY, GA.y(v) - GA.height(v) / 2);
+        maxY = std::max(maxY, GA.y(v) + GA.height(v) / 2);
+    }
+    for (ogdf::edge e : GA.constGraph().edges) {
+        for (const ogdf::DPoint& p : GA.bends(e)) {
+            minX = std::min(minX, p.m_x);
+            maxX = std::max(maxX, p.m_x);
+            minY = std::min(minY, p.m_y);
+            maxY = std::max(maxY, p.m_y);
+        }
+    }
+
+    if (minX > maxX) return 0.0;
+    double width = maxX - minX;
+    double height = maxY - minY;
+    return criterion == LayoutSizeCriterion::MaxDimension ? std::max(width, height) : width * height;
 }
 
 void runOrthogonal(ogdf::GraphAttributes& GA, double separation, double overhang) {
