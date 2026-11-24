@@ -147,8 +147,61 @@ static void runKamadaKawaiConnected(ogdf::GraphAttributes& GA, std::mt19937& rng
 }
 
 void runKamadaKawai(ogdf::GraphAttributes& GA, unsigned seed) {
+    using namespace ogdf;
+
     std::mt19937 rng(seed);
-    runKamadaKawaiConnected(GA, rng);
+    const Graph& G = GA.constGraph();
+    NodeArray<int> component(G);
+    int components = connectedComponents(G, component);
+
+    if (components <= 1) {
+        runKamadaKawaiConnected(GA, rng);
+        centerGraphAtOrigin(GA);
+        return;
+    }
+
+    // SpringEmbedderKK gives NaN positions on a disconnected graph, as the distance between components is
+    // infinite. Each component is laid out on its own, and the components are placed side by side in a row,
+    // a gap of the largest node size apart.
+    double gap = 0;
+    for (node v : G.nodes) {
+        gap = std::max({gap, GA.width(v), GA.height(v)});
+    }
+    double x = 0;
+    for (int c = 0; c < components; ++c) {
+        Graph H;
+        GraphAttributes HA(H, GraphAttributes::nodeGraphics | GraphAttributes::edgeGraphics);
+        NodeArray<node> toH(G, nullptr);
+        for (node v : G.nodes) {
+            if (component[v] != c) continue;
+            toH[v] = H.newNode();
+            HA.width(toH[v]) = GA.width(v);
+            HA.height(toH[v]) = GA.height(v);
+        }
+        for (edge e : G.edges) {
+            if (component[e->source()] == c) H.newEdge(toH[e->source()], toH[e->target()]);
+        }
+
+        runKamadaKawaiConnected(HA, rng);
+
+        double minX = std::numeric_limits<double>::max(), maxX = std::numeric_limits<double>::lowest();
+        double minY = std::numeric_limits<double>::max(), maxY = std::numeric_limits<double>::lowest();
+        for (node h : H.nodes) {
+            minX = std::min(minX, HA.x(h) - HA.width(h) / 2);
+            maxX = std::max(maxX, HA.x(h) + HA.width(h) / 2);
+            minY = std::min(minY, HA.y(h) - HA.height(h) / 2);
+            maxY = std::max(maxY, HA.y(h) + HA.height(h) / 2);
+        }
+        double dx = x - minX;
+        double dy = -(minY + maxY) / 2;
+        for (node v : G.nodes) {
+            if (component[v] != c) continue;
+            GA.x(v) = HA.x(toH[v]) + dx;
+            GA.y(v) = HA.y(toH[v]) + dy;
+        }
+        x += maxX - minX + gap;
+    }
+
     centerGraphAtOrigin(GA);
 }
 
