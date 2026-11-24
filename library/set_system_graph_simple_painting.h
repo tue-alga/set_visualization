@@ -39,7 +39,8 @@ public:
                 auto elmntPoint = getPoint(node, GA) + Vector<Inexact>(maxPadding, maxPadding);
             
                 renderer.setMode(GeometryRenderer::fill);
-                renderer.setFill(Color(255, 255, 255));
+                // Set names are drawn in white, so they get a dark background here.
+                renderer.setFill(eh->containsSetLabel() ? Color(110, 110, 110) : Color(255, 255, 255));
                 renderer.draw(eh->rectangle(elmntPoint));
                 renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
                 renderer.setStroke(Color(0, 0, 0), 2.0, true);

@@ -116,6 +116,34 @@ readSetSystemCSV(const std::filesystem::path& path)
 }
 
 SetSystem<DrawableObject, TextObject>
+withSetLabels(const SetSystem<DrawableObject, TextObject>& ss)
+{
+    using SS = SetSystem<DrawableObject, TextObject>;
+    SS result;
+
+    std::vector<typename SS::Element_handle> elementHandles;
+    for (const auto& elmnt : ss.elements()) {
+        elementHandles.push_back(result.addElement(elmnt));
+    }
+    std::vector<typename SS::Set_handle> setHandles;
+    for (const auto& set : ss.sets()) {
+        setHandles.push_back(result.addSet(set));
+    }
+    for (const auto& eh : ss.elementHandles()) {
+        for (const auto& sh : ss.setsOf(eh)) {
+            result.addElementToSet(elementHandles[eh.index], setHandles[sh.index]);
+        }
+    }
+
+    for (const auto& sh : setHandles) {
+        auto label = result.addElement(std::make_shared<SetLabelObject>(sh->text()));
+        result.addElementToSet(label, sh);
+    }
+
+    return result;
+}
+
+SetSystem<DrawableObject, TextObject>
 readSetSystemCSVImages(const std::filesystem::path& path)
 {
     std::ifstream in(path);

@@ -8,6 +8,56 @@
 #include "ogdf_helpers.h"
 
 namespace cartocrow::set_visualization {
+// The name of set sh attached to element e to be drawn in the set's ring (see Zone::ringLabels), or nullptr.
+// Elements without attached names, such as plain text elements, have none.
+template <class Element, class Set_handle>
+const DrawableObject* attachedRingLabel(const Element& e, const Set_handle& sh) {
+    if constexpr (requires { e.ringLabel(sh.ptr.get()); }) {
+        return e.ringLabel(sh.ptr.get());
+    } else {
+        return nullptr;
+    }
+}
+
+// The rings of element eh placed with its bottom-left corner at elementPos, one for each of its sets in setsOf
+// order (outermost first), before smoothing. Ring k is the element's rectangle grown by padding per ring. If the
+// name of set k is attached to the element as a ring label, ring k also extends upwards by the name's height, and
+// to the right as far as needed, so that the name fits between ring k and the next ring inwards. The element's
+// bottom-left corner stays at padding * (number of sets) from the outer ring's bottom-left corner.
+template <class Set_system>
+std::vector<Rectangle<Inexact>> ringRects(const Set_system& ss, const typename Set_system::Element_handle& eh,
+                                          Point<Inexact> elementPos, double padding) {
+    const auto& sets = ss.setsOf(eh);
+    size_t n = sets.size();
+    std::vector<Rectangle<Inexact>> rings(n);
+    Rectangle<Inexact> e = eh->rectangle(elementPos);
+    for (size_t k = n; k-- > 0;) {
+        double d = padding * static_cast<double>(n - k);
+        double left = e.xmin() - d;
+        double bottom = e.ymin() - d;
+        double right = e.xmax() + d;
+        double top = e.ymax() + d;
+        if (k + 1 < n) {
+            right = std::max(right, rings[k + 1].xmax() + padding);
+            top = rings[k + 1].ymax() + padding;
+        }
+        if (const auto* label = attachedRingLabel(*eh, sets[k])) {
+            right = std::max(right, left + label->width() + 2 * padding);
+            top += label->height();
+        }
+        rings[k] = Rectangle<Inexact>(left, bottom, right, top);
+    }
+    return rings;
+}
+
+// Width and height of the node of element eh: its outer ring, or the element itself if it has no sets.
+template <class Set_system>
+std::pair<double, double> elementNodeSize(const Set_system& ss, const typename Set_system::Element_handle& eh, double padding) {
+    auto rings = ringRects(ss, eh, Point<Inexact>(0, 0), padding);
+    if (rings.empty()) return {eh->width(), eh->height()};
+    return {rings.front().xmax() - rings.front().xmin(), rings.front().ymax() - rings.front().ymin()};
+}
+
 template <class Set_system>
 struct SetGraph {
     ogdf::Graph m_G;
@@ -165,9 +215,9 @@ struct SetSystemGraph {
         for (node v : G.nodes) {
             auto h = elementHandles[index];
             
-            auto maxPadding = ss.setsOf(h).size() * padding;
-            GA.width(v) = h->width() + 2 * maxPadding;
-            GA.height(v) = h->height() + 2 * maxPadding;
+            auto [w, hgt] = elementNodeSize(ss, h, padding);
+            GA.width(v) = w;
+            GA.height(v) = hgt;
             GA.x(v) = 0;
             GA.y(v) = 0;
             ++index;
@@ -191,9 +241,9 @@ struct SetSystemGraph {
             auto& newNode = elmntIndexToNode.back();
             ssg->m_setSystemHandles[elmntIndexToNode.back()] = eh;
 
-            auto maxPadding = ss.setsOf(eh).size() * padding;
-            GA.width(newNode) = eh->width() + 2 * maxPadding;
-            GA.height(newNode) = eh->height() + 2 * maxPadding;
+            auto [w, h] = elementNodeSize(ss, eh, padding);
+            GA.width(newNode) = w;
+            GA.height(newNode) = h;
             GA.x(newNode) = 0;
             GA.y(newNode) = 0;
         }

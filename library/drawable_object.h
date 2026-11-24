@@ -8,6 +8,8 @@ struct DrawableObject {
     virtual double width() const = 0;
     virtual double height() const = 0;
     virtual void draw(GeometryRenderer& renderer, Point<Inexact> pos) const = 0;
+    // Whether the object is or contains a set name, which is drawn in white without a card.
+    virtual bool containsSetLabel() const { return false; }
     Rectangle<Inexact> rectangle(Point<Inexact>& pos) const {
         return {pos.x(), pos.y(), pos.x() + width(), pos.y() + height()};
     }

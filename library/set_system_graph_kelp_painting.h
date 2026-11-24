@@ -38,17 +38,22 @@ private:
         return {std::get<Set_handle>(handle)};
     }
 
+    // Rings of the element at node x, one per set in setsOf order (see ringRects).
+    std::vector<Rectangle<Inexact>> elementRings(ogdf::node x) const {
+        const auto& eh = std::get<Element_handle>(*m_ssg->m_setSystemHandles[x]);
+        double maxPadding = m_ssg->m_ss.setsOf(eh).size() * m_padding;
+        auto elmntPoint = getPoint(x, m_ssg->m_GA) + Vector<Inexact>(maxPadding, maxPadding);
+        return ringRects(m_ssg->m_ss, eh, elmntPoint, m_padding);
+    }
+
     // Rectangle of the ring of set sh at node x, before smoothing.
     Rectangle<Inexact> ringRect(ogdf::node x, const Set_handle& sh) const {
         const auto& GA = m_ssg->m_GA;
         auto handle = *m_ssg->m_setSystemHandles[x];
         if (auto* ehP = std::get_if<Element_handle>(&handle)) {
             const auto& sets = m_ssg->m_ss.setsOf(*ehP);
-            double maxPadding = sets.size() * m_padding;
-            auto elmntPoint = getPoint(x, GA) + Vector<Inexact>(maxPadding, maxPadding);
-            auto rect = (*ehP)->rectangle(elmntPoint);
             auto pos = std::find(sets.begin(), sets.end(), sh) - sets.begin();
-            return straightDilate(rect, static_cast<double>(sets.size() - pos) * m_padding);
+            return elementRings(x)[pos];
         }
         const auto& setH = std::get<Set_handle>(handle);
         auto setPoint = getPoint(x, GA) + Vector<Inexact>(m_padding, m_padding);
@@ -514,6 +519,15 @@ public:
                 renderer.setStroke(Color(0, 0, 0), 2.0, true);
                 renderer.setFill(Color(0, 0, 0));
                 eh->draw(renderer, elmntPoint);
+
+                // Set names attached to this element in their own rings: in the space each ring has above the
+                // next ring inwards. Set names draw themselves in white.
+                auto rings = elementRings(node);
+                for (size_t k = 0; k + 1 < sets.size(); ++k) {
+                    if (const auto* label = attachedRingLabel(*eh, sets[k])) {
+                        label->draw(renderer, {rings[k].xmin() + m_padding, rings[k + 1].ymax() + m_padding / 2});
+                    }
+                }
 
             } else if (auto* shP = std::get_if<typename Set_system::Set_handle>(&handle)) {
                 auto& sh = *shP;

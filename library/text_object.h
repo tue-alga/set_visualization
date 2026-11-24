@@ -57,4 +57,20 @@ public:
         renderer.drawText(pos, text());
     }
 };
+
+// The name of a set, added as an element that belongs only to that set.
+// It is drawn in bold white, on the set's colour and without a card.
+class SetLabelObject : public TextObject {
+public:
+    explicit SetLabelObject(std::string text, FontSpec font = defaultFont) : TextObject(std::move(text), true, std::move(font)) {}
+
+    bool containsSetLabel() const override { return true; }
+
+    void draw(GeometryRenderer& renderer, Point<Inexact> pos) const override {
+        renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
+        renderer.setStroke(Color(255, 255, 255), 2.0, true);
+        renderer.setFill(Color(255, 255, 255));
+        TextObject::draw(renderer, pos);
+    }
+};
 }

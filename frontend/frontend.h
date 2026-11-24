@@ -41,7 +41,12 @@ private:
     using SS = SetSystem<DrawableObject, TextObject>;
     using SSZ = SetSystem<Zone<DrawableObject, TextObject>, TextObject>;
 
+	// The set system as read from the file, and the one that is drawn (with set names as elements, if enabled).
+	SS m_ssRead;
 	SS m_ss;
+	bool m_setLabels = true;
+	// In the zone layouts: attach set names to existing zones instead of adding them as elements.
+	bool m_attachSetLabels = true;
 	SSZ m_ss_zone;
 
     int m_seed = 0;
@@ -97,6 +102,9 @@ private:
 
 	void update();
     void updateZoneSetSystem();
+    // Attaches each set's name to the zone that contains the set and in which it is the top-most set, with the
+    // fewest sets; if there is none, to the zone containing the set with the fewest sets.
+    void attachSetLabelsToZones();
     void updateKelpPaintings();
     // Lays out the set system graph, computes its support and, if doLayoutSupport, lays out the support.
     // layoutInitial gets a seed; layoutSupport gets a seed and the largest number of sets on one support edge.

@@ -43,12 +43,44 @@ void Frontend::updateZoneSetSystem() {
     m_ss_zone = m_ss_zone.sortedOnSetSize();
 }
 
+void Frontend::attachSetLabelsToZones() {
+    for (const auto& sh : m_ss_zone.setHandles()) {
+        const auto& zones = m_ss_zone.elementsOf(sh);
+        if (zones.empty()) continue;
+
+        // Prefer a zone in which the set is the top-most set (drawn last, highest index, innermost ring), so that
+        // its name is the zone's title on the set's colour. Then prefer the zone with the fewest sets.
+        auto isTopMost = [&](const auto& zone) { return m_ss_zone.setsOf(zone).back() == sh; };
+        auto best = zones.front();
+        for (const auto& zone : zones) {
+            bool better = isTopMost(zone) != isTopMost(best)
+                ? isTopMost(zone)
+                : m_ss_zone.setsOf(zone).size() < m_ss_zone.setsOf(best).size();
+            if (better) best = zone;
+        }
+
+        auto label = std::make_shared<SetLabelObject>(sh->text());
+        if (isTopMost(best)) {
+            best->attachedTitle = label;
+        } else {
+            best->ringLabels.emplace_back(sh.ptr, label);
+        }
+    }
+}
+
 void Frontend::update() {
     m_renderer->clear();
 
     auto cur = m_layoutCB->currentText();
 
+    // The bipartite layouts already show set names on the set nodes. In the zone layouts, set names can be
+    // attached to existing zones instead of being elements, so that they add no zones.
+    bool bipartite = cur.startsWith("Bipartite");
+    bool attach = m_setLabels && m_attachSetLabels && cur.startsWith("Zone");
+    m_ss = m_setLabels && !bipartite && !attach ? withSetLabels(m_ssRead) : m_ssRead;
+
     updateZoneSetSystem();
+    if (attach) attachSetLabelsToZones();
 
     auto kk = [](ogdf::GraphAttributes& GA, unsigned seed) { runKamadaKawai(GA, seed); };
     auto kkSupport = [](ogdf::GraphAttributes& GA, unsigned seed, int) { runKamadaKawai(GA, seed); };
@@ -92,7 +124,7 @@ void Frontend::updateKelpPaintings() {
         }, m_setSystemGraphSupport);
 }
 
-Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
+Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
 	setWindowTitle("CartoCrow: Set visualization");
 	m_renderer = new GeometryWidget();
 	m_renderer->setDrawAxes(false);
@@ -114,7 +146,7 @@ Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
         QString startDir = ".";
         std::filesystem::path filePath = QFileDialog::getOpenFileName(this, tr("Select input file"), startDir, tr("CSV (*.csv)")).toStdString();
         if (filePath == "") return;
-        m_ss = readSetSystemCSV(filePath).sortedOnSetSize();
+        m_ssRead = readSetSystemCSV(filePath).sortedOnSetSize();
         update();
 
         std::stringstream ss;
@@ -201,6 +233,24 @@ Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
 
     connect(layoutSizeCB, QOverload<int>::of(&QComboBox::currentIndexChanged), [this](int index) {
         m_layoutSizeCriterion = index == 1 ? LayoutSizeCriterion::MaxDimension : LayoutSizeCriterion::Area;
+        update();
+    });
+
+    auto* setLabelsCheckBox = new QCheckBox("Set names as elements");
+    setLabelsCheckBox->setChecked(m_setLabels);
+    vLayout->addWidget(setLabelsCheckBox);
+
+    connect(setLabelsCheckBox, &QCheckBox::stateChanged, [this, setLabelsCheckBox]() {
+        m_setLabels = setLabelsCheckBox->isChecked();
+        update();
+    });
+
+    auto* attachSetLabelsCheckBox = new QCheckBox("Attach set names to zones");
+    attachSetLabelsCheckBox->setChecked(m_attachSetLabels);
+    vLayout->addWidget(attachSetLabelsCheckBox);
+
+    connect(attachSetLabelsCheckBox, &QCheckBox::stateChanged, [this, attachSetLabelsCheckBox]() {
+        m_attachSetLabels = attachSetLabelsCheckBox->isChecked();
         update();
     });
 
