@@ -42,6 +42,9 @@ private:
     double m_padding;
     double m_smoothing;
     double m_scale;
+    bool m_wideEdges = true;
+    bool m_diagonalEnds = true;
+    bool m_fillGaps = true;
 
     QCheckBox* m_layoutSupport;
 
@@ -117,7 +120,7 @@ private:
 
         m_setSystemGraphSupport = support;
         m_supportGA = support->m_GA;
-        auto supportP = std::make_shared<SetSystemGraphKelpPainting<Set_system>>(support, colors, m_padding, m_smoothing);
+        auto supportP = std::make_shared<SetSystemGraphKelpPainting<Set_system>>(support, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps);
         m_kelpPainting = supportP;
         m_renderer->addPainting(supportP, name + ": Final support");
 

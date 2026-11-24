@@ -73,7 +73,7 @@ void Frontend::updateKelpPaintings() {
                 SetSystemGraphKelpPainting<
                     typename std::remove_reference_t<decltype(*sup)>::Set_System
                 >
-            >(sup, colors, m_padding, m_smoothing); 
+            >(sup, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps);
         m_kelpPainting = kelpPainting;
         m_renderer->clear();
         m_renderer->addPainting(kelpPainting, std::string(""));
@@ -165,6 +165,33 @@ Frontend::Frontend() : m_ss(readSetSystemCSV("data/magic.csv"))  {
 
     connect(m_layoutSupport, &QCheckBox::stateChanged, [this]() {
         update();
+    });
+
+    auto* wideEdgesCheckBox = new QCheckBox("Wide edges");
+    wideEdgesCheckBox->setChecked(m_wideEdges);
+    vLayout->addWidget(wideEdgesCheckBox);
+
+    connect(wideEdgesCheckBox, &QCheckBox::stateChanged, [this, wideEdgesCheckBox]() {
+        m_wideEdges = wideEdgesCheckBox->isChecked();
+        updateKelpPaintings();
+    });
+
+    auto* diagonalEndsCheckBox = new QCheckBox("Diagonal edge ends instead of jogs");
+    diagonalEndsCheckBox->setChecked(m_diagonalEnds);
+    vLayout->addWidget(diagonalEndsCheckBox);
+
+    connect(diagonalEndsCheckBox, &QCheckBox::stateChanged, [this, diagonalEndsCheckBox]() {
+        m_diagonalEnds = diagonalEndsCheckBox->isChecked();
+        updateKelpPaintings();
+    });
+
+    auto* fillGapsCheckBox = new QCheckBox("Fill gaps");
+    fillGapsCheckBox->setChecked(m_fillGaps);
+    vLayout->addWidget(fillGapsCheckBox);
+
+    connect(fillGapsCheckBox, &QCheckBox::stateChanged, [this, fillGapsCheckBox]() {
+        m_fillGaps = fillGapsCheckBox->isChecked();
+        updateKelpPaintings();
     });
 
     connect(paddingSlider, &DoubleSlider::valueChanged, [this](double v) {
