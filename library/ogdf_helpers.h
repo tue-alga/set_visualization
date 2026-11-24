@@ -43,6 +43,9 @@ Point<Inexact> getPoint(const ogdf::node& n, const ogdf::GraphAttributes& GA);
 std::vector<Point<Inexact>> getPoints(const ogdf::Graph& G, const ogdf::GraphAttributes& GA);
 Polyline<Inexact> getPolyline(const ogdf::edge& edge, const ogdf::GraphAttributes& GA);
 std::vector<Polyline<Inexact>> getPolylines(const ogdf::Graph& G, const ogdf::GraphAttributes& GA);
+// The edge as the layout created it: the bends from OGDF, which in the orthogonal layout start and end on the node
+// boundaries. Edges with fewer than two bends run between the node centers, cut off at the node boxes.
+Polyline<Inexact> getLayoutPolyline(const ogdf::edge& edge, const ogdf::GraphAttributes& GA);
 std::vector<Segment<Inexact>> getSegments(ogdf::Graph& G, ogdf::GraphAttributes& GA);
 std::pair<std::shared_ptr<ogdf::Graph>, std::shared_ptr<ogdf::GraphAttributes>>
 computeSpanningTreeGraph(const ogdf::Graph& G,

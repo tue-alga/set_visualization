@@ -10,9 +10,12 @@ class SetSystemGraphSimplePainting : public GeometryPainting {
 private:
     std::shared_ptr<SetSystemGraph<Set_system>> m_ssg;
     double m_padding;
+    // Width of the space the layout keeps free around each edge (the orthogonal layout's separation), or 0.
+    double m_edgeSpace;
 
 public:
-    SetSystemGraphSimplePainting(std::shared_ptr<SetSystemGraph<Set_system>> ssg, double padding) : m_ssg(ssg), m_padding(padding) {};
+    SetSystemGraphSimplePainting(std::shared_ptr<SetSystemGraph<Set_system>> ssg, double padding, double edgeSpace = 0) :
+        m_ssg(ssg), m_padding(padding), m_edgeSpace(edgeSpace) {};
 
 	 void paint(GeometryRenderer& renderer) const override {
         auto& G = m_ssg->m_G;
@@ -22,8 +25,31 @@ public:
 
         using namespace cartocrow;
 
-        auto polylines = getPolylines(G, GA);
+        // The edges as the layout created them, ending at the node boxes.
+        std::vector<Polyline<Inexact>> polylines;
+        for (auto e : G.edges) {
+            polylines.push_back(getLayoutPolyline(e, GA));
+        }
 
+        // The layout's own geometry, in faint colours under everything else: the space kept free around each edge,
+        // and the full rectangle of each node.
+        if (m_edgeSpace > 0) {
+            renderer.setMode(GeometryRenderer::stroke);
+            renderer.setStroke(Color(228, 232, 240), m_edgeSpace, false);
+            for (auto& pl : polylines) {
+                renderer.draw(pl);
+            }
+        }
+        for (const auto& node : G.nodes) {
+            Rectangle<Inexact> box(GA.x(node) - GA.width(node) / 2, GA.y(node) - GA.height(node) / 2,
+                                   GA.x(node) + GA.width(node) / 2, GA.y(node) + GA.height(node) / 2);
+            renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
+            renderer.setFill(Color(240, 242, 246));
+            renderer.setStroke(Color(200, 205, 215), 1, true);
+            renderer.draw(box);
+        }
+
+        renderer.setMode(GeometryRenderer::stroke);
         for (auto& pl : polylines) {
 		    renderer.setStroke(Color(0, 0, 0), 1, true);
             renderer.draw(pl);

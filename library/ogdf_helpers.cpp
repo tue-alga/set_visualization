@@ -316,6 +316,36 @@ Polyline<Inexact> getPolyline(const ogdf::edge& edge, const ogdf::GraphAttribute
     return pl;
 }
 
+// Point where the segment from the center of node n towards q leaves the node's box, or q if q lies inside it.
+static Point<Inexact> leaveNodeBox(const ogdf::node& n, const ogdf::GraphAttributes& GA, const Point<Inexact>& q) {
+    double dx = q.x() - GA.x(n);
+    double dy = q.y() - GA.y(n);
+    double t = std::numeric_limits<double>::infinity();
+    if (dx != 0) t = std::min(t, GA.width(n) / 2 / std::abs(dx));
+    if (dy != 0) t = std::min(t, GA.height(n) / 2 / std::abs(dy));
+    if (t >= 1) return q;
+    return {GA.x(n) + t * dx, GA.y(n) + t * dy};
+}
+
+Polyline<Inexact> getLayoutPolyline(const ogdf::edge& edge, const ogdf::GraphAttributes& GA) {
+    const auto& bends = GA.bends(edge);
+    std::vector<Point<Inexact>> pts;
+    for (const auto& p : bends) {
+        pts.emplace_back(p.m_x, p.m_y);
+    }
+    // The orthogonal layout gives the attachment points on the node boundaries as the first and last bends.
+    if (pts.size() >= 2) return Polyline<Inexact>(pts.begin(), pts.end());
+
+    // Otherwise the edge runs between the node centers (through a single bend, if any), cut off at the node boxes.
+    auto s = edge->source();
+    auto t = edge->target();
+    pts.insert(pts.begin(), Point<Inexact>(GA.x(s), GA.y(s)));
+    pts.emplace_back(GA.x(t), GA.y(t));
+    pts.front() = leaveNodeBox(s, GA, pts[1]);
+    pts.back() = leaveNodeBox(t, GA, pts[pts.size() - 2]);
+    return Polyline<Inexact>(pts.begin(), pts.end());
+}
+
 std::vector<Polyline<Inexact>> getPolylines(const ogdf::Graph& G, const ogdf::GraphAttributes& GA) {
     std::vector<Polyline<Inexact>> pls;
 

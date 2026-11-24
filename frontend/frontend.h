@@ -57,6 +57,8 @@ private:
     bool m_diagonalEnds = true;
     bool m_fillGaps = true;
     int m_orthogonalRuns = 100;
+    // Whether the support graph is laid out with the orthogonal layout (set in update()).
+    bool m_supportIsOrthogonal = false;
 
     // Separation of the orthogonal layout: OGDF has one spacing for all edges, so it is chosen for the edge with
     // the most sets (maxEdgeSets). A thin band for k sets is 2 (k - 0.5) padding wide, and adjacent bands keep a
@@ -94,6 +96,9 @@ private:
 
 
     KelpPainting m_kelpPainting;
+    std::string m_kelpPaintingName;
+    // Paintings other than the kelp painting, re-added when the kelp painting is recomputed.
+    std::vector<std::pair<std::shared_ptr<GeometryPainting>, std::string>> m_otherPaintings;
     ogdf::GraphAttributes m_supportGA;
     SSG m_setSystemGraph;
     SSGS m_setSystemGraphSupport;
@@ -128,6 +133,8 @@ private:
             double size = std::numeric_limits<double>::infinity();
             std::shared_ptr<SetSystemGraph<Set_system>> ssg;
             std::shared_ptr<SetSystemGraphSupport<Set_system>> support;
+            // Space the orthogonal layout keeps free around each edge, after scaling (0 if none).
+            double edgeSpace = 0;
         };
         auto better = [](const RunResult& a, const RunResult& b) {
             if (!a.support) return false;
@@ -152,7 +159,9 @@ private:
                     maxEdgeSets = std::max(maxEdgeSets, static_cast<int>(result.support->edgeToSets(e).size()));
                 }
                 layoutSupport(result.support->m_GA, seed, maxEdgeSets);
+                double scale = 1.05 * minimumNonOverlappingScale(result.support->m_GA);
                 scaleNonOverlapping(result.support->m_GA, 1.05);
+                if (m_supportIsOrthogonal) result.edgeSpace = orthogonalSeparation(maxEdgeSets) * scale;
             }
             result.size = layoutSize(result.support->m_GA, m_layoutSizeCriterion);
             return result;
@@ -207,19 +216,25 @@ private:
 
         auto ssg = best.ssg;
         auto support = best.support;
+        double supportEdgeSpace = best.edgeSpace;
 
         m_setSystemGraph = ssg;
         auto bbox1 = ssg->bbox();
 
-        auto ssgP = std::make_shared<SetSystemGraphSimplePainting<Set_system>>(ssg, m_padding);
-        m_renderer->addPainting(ssgP, name);
-        m_renderer->addPainting(std::make_shared<SetSystemGraphSimplePainting<Set_system>>(support, m_padding), name + ": Support0");
+        m_otherPaintings = {
+            {std::make_shared<SetSystemGraphSimplePainting<Set_system>>(ssg, m_padding), name},
+            {std::make_shared<SetSystemGraphSimplePainting<Set_system>>(support, m_padding, supportEdgeSpace), name + ": Support0"},
+        };
+        for (const auto& [painting, paintingName] : m_otherPaintings) {
+            m_renderer->addPainting(painting, paintingName);
+        }
 
         m_setSystemGraphSupport = support;
         m_supportGA = support->m_GA;
         auto supportP = std::make_shared<SetSystemGraphKelpPainting<Set_system>>(support, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps);
         m_kelpPainting = supportP;
-        m_renderer->addPainting(supportP, name + ": Final support");
+        m_kelpPaintingName = name + ": Final support";
+        m_renderer->addPainting(supportP, m_kelpPaintingName);
 
         m_renderer->fitInView(bbox1);
     }

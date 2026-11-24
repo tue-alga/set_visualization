@@ -82,6 +82,8 @@ void Frontend::update() {
     updateZoneSetSystem();
     if (attach) attachSetLabelsToZones();
 
+    m_supportIsOrthogonal = cur.endsWith("orthogonal");
+
     auto kk = [](ogdf::GraphAttributes& GA, unsigned seed) { runKamadaKawai(GA, seed); };
     auto kkSupport = [](ogdf::GraphAttributes& GA, unsigned seed, int) { runKamadaKawai(GA, seed); };
     auto orthogonalSupport = [this](ogdf::GraphAttributes& GA, unsigned, int maxEdgeSets) {
@@ -118,8 +120,12 @@ void Frontend::updateKelpPaintings() {
                 >
             >(sup, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps);
         m_kelpPainting = kelpPainting;
+        // GeometryWidget cannot remove a single painting, so clear it and add the other paintings again.
         m_renderer->clear();
-        m_renderer->addPainting(kelpPainting, std::string(""));
+        for (const auto& [painting, paintingName] : m_otherPaintings) {
+            m_renderer->addPainting(painting, paintingName);
+        }
+        m_renderer->addPainting(kelpPainting, m_kelpPaintingName);
         m_renderer->repaint();
         }, m_setSystemGraphSupport);
 }
