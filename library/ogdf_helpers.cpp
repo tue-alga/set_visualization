@@ -1,5 +1,7 @@
 #include "ogdf_helpers.h"
 
+#include <ogdf/basic/extended_graph_alg.h>
+
 namespace cartocrow {
 ogdf::edge edgeExists(ogdf::node u, ogdf::node v)
 {
@@ -130,7 +132,10 @@ void runOrthogonal(ogdf::GraphAttributes& GA, double separation, double overhang
  
     SubgraphPlanarizer *crossMin = new SubgraphPlanarizer;
     PlanarSubgraphFast<int> *ps = new PlanarSubgraphFast<int>;
-    ps->runs(100);
+    // The randomized runs look for a large planar subgraph. A planar graph is its own planar subgraph, so one run
+    // gives the same result. The runs are not spread over threads here: the callers run several layouts at once.
+    ps->runs(isPlanar(GA.constGraph()) ? 1 : 100);
+    ps->maxThreads(1);
     VariableEmbeddingInserter *ves = new VariableEmbeddingInserter;
     ves->removeReinsert(RemoveReinsertType::All);
  
@@ -172,6 +177,15 @@ std::vector<Point<Inexact>> getPoints(const ogdf::Graph& G, const ogdf::GraphAtt
     return points;
 }
 
+// Point on the horizontal or vertical line through the node center c that lines up with bend b: the end of an
+// axis-parallel segment from b into the node.
+static Point<Inexact> alignWithBend(const Point<Inexact>& c, const ogdf::DPoint& b) {
+    if (std::abs(b.m_x - c.x()) <= std::abs(b.m_y - c.y())) {
+        return {b.m_x, c.y()};
+    }
+    return {c.x(), b.m_y};
+}
+
 Polyline<Inexact> getPolyline(const ogdf::edge& edge, const ogdf::GraphAttributes& GA) {
     auto ogdfPolyline = GA.bends(edge);
     Polyline<Inexact> pl;
@@ -179,6 +193,13 @@ Polyline<Inexact> getPolyline(const ogdf::edge& edge, const ogdf::GraphAttribute
     auto t = edge->target();
     Point<Inexact> sPt{GA.x(s), GA.y(s)};
     Point<Inexact> tPt{GA.x(t), GA.y(t)};
+    // The orthogonal layout attaches edges at points on the node boundary that are not in line with the node
+    // center. Starting at the center would make the first and last segments slightly diagonal, so the ends are
+    // moved to line up with the first and last bends instead.
+    if (!ogdfPolyline.empty()) {
+        sPt = alignWithBend(sPt, ogdfPolyline.front());
+        tPt = alignWithBend(tPt, ogdfPolyline.back());
+    }
     pl.push_back(sPt);
     for (const auto& pt : ogdfPolyline) {
         pl.push_back(Point<Inexact>(pt.m_x, pt.m_y));

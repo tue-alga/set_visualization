@@ -1,3 +1,5 @@
+#pragma once
+
 #include <ogdf/basic/GraphAttributes.h>
 #include <ogdf/basic/GraphList.h>
 #include <ogdf/basic/Graph.h>
