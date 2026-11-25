@@ -41,8 +41,7 @@ private:
     // Rings of the element at node x, one per set in setsOf order (see ringRects).
     std::vector<Rectangle<Inexact>> elementRings(ogdf::node x) const {
         const auto& eh = std::get<Element_handle>(*m_ssg->m_setSystemHandles[x]);
-        double maxPadding = m_ssg->m_ss.setsOf(eh).size() * m_padding;
-        auto elmntPoint = getPoint(x, m_ssg->m_GA) + Vector<Inexact>(maxPadding, maxPadding);
+        auto elmntPoint = getPoint(x, m_ssg->m_GA) + elementOffset(m_ssg->m_ss, eh, m_padding);
         return ringRects(m_ssg->m_ss, eh, elmntPoint, m_padding);
     }
 
@@ -326,6 +325,10 @@ private:
 public:
     SetSystemGraphKelpPainting(std::shared_ptr<SetSystemGraph<Set_system>> ssg, std::vector<Color> colors, double padding, double smoothing, bool wideEdges = true, bool diagonalEnds = false, bool fillGaps = false) :
         m_colors(std::move(colors)), m_padding(padding), m_smoothing(smoothing), m_wideEdges(wideEdges), m_diagonalEnds(diagonalEnds), m_fillGaps(fillGaps), m_ssg(ssg) {
+        // Put each zone's set names in the corner of its node that the edge bands cover least. This changes the
+        // rings (and where the element sits in its node), so it comes before anything else.
+        chooseLabelCorners(*m_ssg, m_padding, m_wideEdges);
+
         auto& m_G = m_ssg->m_G;
         auto& m_GA = m_ssg->m_GA;
         auto& m_ss = m_ssg->m_ss;
@@ -498,9 +501,7 @@ public:
 
         for (int i = 0; i < m_ss.elements().size(); ++i) {
             auto elmnt = m_ss.elementHandles()[i];
-            auto& sets = m_ss.setsOf(elmnt);
-            auto maxPadding = sets.size() * m_padding;
-            auto elmntPoint = points[i] + Vector<Inexact>(maxPadding, maxPadding);
+            auto elmntPoint = points[i] + elementOffset(m_ss, elmnt, m_padding);
             renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
             renderer.setStroke(Color(255, 255, 255), 2.0, true);
             renderer.setFill(Color(255, 255, 255));
@@ -512,20 +513,19 @@ public:
             if (auto* ehP = std::get_if<typename Set_system::Element_handle>(&handle)) {
                 auto& eh = *ehP;
                 auto& sets = m_ss.setsOf(eh);
-                auto maxPadding = sets.size() * m_padding;
-                auto elmntPoint = getPoint(node, m_GA) + Vector<Inexact>(maxPadding, maxPadding);
-            
+                auto elmntPoint = getPoint(node, m_GA) + elementOffset(m_ss, eh, m_padding);
+
                 renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
                 renderer.setStroke(Color(0, 0, 0), 2.0, true);
                 renderer.setFill(Color(0, 0, 0));
                 eh->draw(renderer, elmntPoint);
 
-                // Set names attached to this element in their own rings: in the space each ring has above the
-                // next ring inwards. Set names draw themselves in white.
+                // Set names attached to this element in their own rings, in the label corner. Set names draw
+                // themselves in white.
                 auto rings = elementRings(node);
-                for (size_t k = 0; k + 1 < sets.size(); ++k) {
-                    if (const auto* label = attachedRingLabel(*eh, sets[k])) {
-                        label->draw(renderer, {rings[k].xmin() + m_padding, rings[k + 1].ymax() + m_padding / 2});
+                for (size_t k = 0; k < sets.size(); ++k) {
+                    if (auto r = ringLabelRect(m_ss, eh, rings, k, m_padding)) {
+                        attachedRingLabel(*eh, sets[k])->draw(renderer, {r->xmin(), r->ymin()});
                     }
                 }
 

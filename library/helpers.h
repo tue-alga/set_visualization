@@ -24,6 +24,11 @@ CSPolygonSet rectToCSPS(Rectangle<Inexact>& r);
 
 Rectangle<Inexact> straightDilate(Rectangle<Inexact>& r, Number<Inexact> d);
 
+// Corner of a node where its set names are placed.
+enum class LabelCorner { TopLeft, TopRight, BottomLeft, BottomRight };
+inline bool labelsAtBottom(LabelCorner c) { return c == LabelCorner::BottomLeft || c == LabelCorner::BottomRight; }
+inline bool labelsAtRight(LabelCorner c) { return c == LabelCorner::TopRight || c == LabelCorner::BottomRight; }
+
 template <class Element, class Set>
 struct Zone : public DrawableObject {
 	using Element_handle = typename SetSystem<Element, Set>::Element_handle;
@@ -42,6 +47,9 @@ struct Zone : public DrawableObject {
 	// extended to fit them (see ringRects in set_system_graph.h).
 	std::shared_ptr<SetLabelObject> attachedTitle;
 	std::vector<std::pair<std::shared_ptr<Set>, std::shared_ptr<SetLabelObject>>> ringLabels;
+	// The corner of the zone's node where its set names go (the title, and the names in the rings). Chosen so that
+	// no edge band crosses them (see chooseLabelCorners in set_system_graph.h).
+	LabelCorner labelCorner = LabelCorner::TopLeft;
 
 	Zone(std::vector<Element_handle> elementHandles, SetSystem<Element, Set>* ss) : elementHandles(elementHandles), ss(ss) {};
 
@@ -186,19 +194,33 @@ public:
 		if (ch == 0) return l->height();
 		return ch + labelGap + l->height();
 	}
+	// The rectangle of the zone's title when the zone is drawn at pos, if it has a title. With the labels at the top,
+	// the title is above the card (y grows upwards); at the bottom, below it. It is aligned with the zone's left or
+	// right edge, depending on labelCorner.
+	std::optional<Rectangle<Inexact>> titleRect(Point<Inexact> pos) const {
+		auto l = title();
+		if (!l) return std::nullopt;
+		double ch = cardHeight();
+		double y = ch > 0 && !labelsAtBottom(labelCorner) ? pos.y() + ch + labelGap : pos.y();
+		double x = labelsAtRight(labelCorner) ? pos.x() + width() - l->width() : pos.x();
+		return Rectangle<Inexact>(x, y, x + l->width(), y + l->height());
+	}
+
 	void draw(GeometryRenderer& renderer, Point<Inexact> pos) const override {
 		using namespace cartocrow;
 		if (elementHandles.empty()) return;
 
 		double w = width();
 		double ch = cardHeight();
+		auto titleBox = titleRect(pos);
+		// The card spans the full width of the zone, below the title, or above it with the labels at the bottom.
+		double cardBottom = titleBox && ch > 0 && labelsAtBottom(labelCorner) ? pos.y() + titleBox->ymax() - titleBox->ymin() + labelGap : pos.y();
 
-		// The card spans the full width of the zone, at the bottom.
 		double zoneWidth = w - 2 * zonePadding;
 		double zoneHeight = ch - 2 * zonePadding;
 
 		if (ch > 0 && zoneWidth > 0 && zoneHeight > 0) {
-			Rectangle<Inexact> r_(pos.x() + zonePadding, pos.y() + zonePadding, pos.x() + zoneWidth + zonePadding, pos.y() + zoneHeight + zonePadding);
+			Rectangle<Inexact> r_(pos.x() + zonePadding, cardBottom + zonePadding, pos.x() + zoneWidth + zonePadding, cardBottom + zoneHeight + zonePadding);
 			auto card = approximateDilate(rectToCSPS(r_), zonePadding);
 
 			renderer.setFill(Color(250, 250, 250));
@@ -211,16 +233,14 @@ public:
 
 			double x = pos.x();
 			for (const auto& clmn : columns()) {
-				clmn.draw(renderer, { x + zonePadding, pos.y() + zonePadding });
+				clmn.draw(renderer, { x + zonePadding, cardBottom + zonePadding });
 				x += clmn.width() + columnPadding;
 			}
 		}
 
-		// The set name goes above the card (y grows upwards), at the zone's left edge: padding from the edge of its
-		// ring, like the set names drawn in outer rings.
-		if (auto l = title()) {
-			double y = ch > 0 ? pos.y() + ch + labelGap : pos.y();
-			l->draw(renderer, { pos.x(), y });
+		// The set name: padding from the edge of its ring, like the set names drawn in outer rings.
+		if (titleBox) {
+			title()->draw(renderer, { titleBox->xmin(), titleBox->ymin() });
 		}
 	}
 

@@ -60,9 +60,7 @@ public:
             auto handle = *m_ssg->m_setSystemHandles[node];
             if (auto* ehP = std::get_if<typename Set_system::Element_handle>(&handle)) {
                 auto& eh = *ehP;
-                auto& sets = ss.setsOf(eh);
-                auto maxPadding = sets.size() * m_padding;
-                auto elmntPoint = getPoint(node, GA) + Vector<Inexact>(maxPadding, maxPadding);
+                auto elmntPoint = getPoint(node, GA) + elementOffset(ss, eh, m_padding);
             
                 renderer.setMode(GeometryRenderer::fill);
                 // Set names are drawn in white, so they get a dark background here.
