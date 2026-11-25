@@ -73,6 +73,10 @@ private:
     }
     LayoutSizeCriterion m_layoutSizeCriterion = LayoutSizeCriterion::MaxDimension;
 
+    // How the support graph is computed: the union of a minimum spanning tree per set, or MSTIteration.
+    enum class SupportAlgorithm { UnionOfSpanningTrees, MSTIteration };
+    SupportAlgorithm m_supportAlgorithm = SupportAlgorithm::UnionOfSpanningTrees;
+
 
     QCheckBox* m_layoutSupport;
 
@@ -157,7 +161,8 @@ private:
             layoutInitial(result.ssg->m_GA, seed);
             if (m_scaleNonOverlapping) scaleNonOverlapping(result.ssg->m_GA, m_nonOverlapFactor);
 
-            result.support = mstApproximateSupport(*result.ssg);
+            result.support = m_supportAlgorithm == SupportAlgorithm::MSTIteration ? mstIterationSupport(*result.ssg)
+                                                                                  : mstApproximateSupport(*result.ssg);
             if (doLayoutSupport) {
                 int maxEdgeSets = 1;
                 for (auto e : result.support->m_G.edges) {

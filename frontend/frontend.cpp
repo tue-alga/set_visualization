@@ -234,6 +234,18 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
     showScaling(m_scale);
     connect(scalingSlider, &DoubleSlider::valueChanged, scalingSliderLabel, showScaling);
 
+    auto* supportAlgorithmLabel = new QLabel("Support");
+    vLayout->addWidget(supportAlgorithmLabel);
+    auto* supportAlgorithmCB = new QComboBox();
+    supportAlgorithmCB->addItem("Union of spanning trees");
+    supportAlgorithmCB->addItem("MSTIteration");
+    vLayout->addWidget(supportAlgorithmCB);
+
+    connect(supportAlgorithmCB, QOverload<int>::of(&QComboBox::currentIndexChanged), [this](int index) {
+        m_supportAlgorithm = index == 1 ? SupportAlgorithm::MSTIteration : SupportAlgorithm::UnionOfSpanningTrees;
+        update();
+    });
+
     m_layoutSupport = new QCheckBox("Layout support graph?");
     vLayout->addWidget(m_layoutSupport);
 
