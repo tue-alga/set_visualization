@@ -27,5 +27,8 @@ target_link_libraries(set_visualization
 	cartocrow::circle_segment_helpers
 	OGDF
 )
+if (TARGET adaptagrams)
+	target_link_libraries(set_visualization PUBLIC adaptagrams)
+endif ()
 
 install(FILES ${HEADERS} DESTINATION ${CARTOCROW_INSTALL_DIR}/set_visualization)

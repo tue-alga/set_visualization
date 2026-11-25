@@ -39,6 +39,12 @@ double layoutSize(const ogdf::GraphAttributes& GA, LayoutSizeCriterion criterion
 
 // Orthogonal layout. For a given graph the result does not depend on the OGDF seed.
 void runOrthogonal(ogdf::GraphAttributes& GA, double separation, double overhang);
+#ifdef HAVE_HOLA
+// HOLA (human-like orthogonal layout, from adaptagrams' libdialect), one connected component at a time. Parallel
+// edges at a node are nudgingDistance apart. Edge bends start and end on the node boundaries, as in runOrthogonal.
+// Calls from several threads run one after another. Throws if HOLA fails on the graph.
+void runHola(ogdf::GraphAttributes& GA, double nudgingDistance);
+#endif
 Point<Inexact> getPoint(const ogdf::node& n, const ogdf::GraphAttributes& GA);
 std::vector<Point<Inexact>> getPoints(const ogdf::Graph& G, const ogdf::GraphAttributes& GA);
 Polyline<Inexact> getPolyline(const ogdf::edge& edge, const ogdf::GraphAttributes& GA);

@@ -12,6 +12,10 @@
         "CMAKE_MODULE_PATH": {
           "value": "<path to cartocrow/core/cmake>",
           "type": "PATH"
+        },
+        "ADAPTAGRAMS_INCLUDE_DIR": {
+          "value": "<optional, for the HOLA layout: path to adaptagrams/cola>",
+          "type": "PATH"
         }
       },
       "environment": {
@@ -23,7 +27,8 @@
       "inherits": [ "_x64-Debug", "CommonLocalPaths" ],
       "cacheVariables": {
         "Ipelib_LIBRARY": "<path to x64 Debug compiled ipe-msvc.lib>",
-        "CartoCrow_DIR": "<path to CartoCrow's install/Debug/lib/cmake/CartoCrow>"
+        "CartoCrow_DIR": "<path to CartoCrow's install/Debug/lib/cmake/CartoCrow>",
+        "ADAPTAGRAMS_LIBRARY_DIR": "<optional: folder with the Debug build of the adaptagrams libraries>"
       }
     },
     {
@@ -31,7 +36,8 @@
       "inherits": [ "_x64-Release", "CommonLocalPaths" ],
       "cacheVariables": {
         "Ipelib_LIBRARY": "<path to x64 Release compiled ipe-msvc.lib>",
-        "CartoCrow_DIR": "<path to CartoCrow's install/Release/lib/cmake/CartoCrow>"
+        "CartoCrow_DIR": "<path to CartoCrow's install/Release/lib/cmake/CartoCrow>",
+        "ADAPTAGRAMS_LIBRARY_DIR": "<optional: folder with the Release build of the adaptagrams libraries>"
       }
     },
     {
@@ -39,7 +45,8 @@
       "inherits": [ "_x64-RelWithDebInfo", "CommonLocalPaths" ],
       "cacheVariables": {
         "Ipelib_LIBRARY": "<path to x64 Release compiled ipe-msvc.lib>",
-        "CartoCrow_DIR": "<path to CartoCrow's install/ReleaseWithDebug/lib/cmake/CartoCrow>"
+        "CartoCrow_DIR": "<path to CartoCrow's install/ReleaseWithDebug/lib/cmake/CartoCrow>",
+        "ADAPTAGRAMS_LIBRARY_DIR": "<optional: folder with the Release build of the adaptagrams libraries>"
       },
     }
   ]

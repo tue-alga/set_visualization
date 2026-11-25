@@ -2,6 +2,14 @@
 
 #include <ogdf/basic/extended_graph_alg.h>
 
+#ifdef HAVE_HOLA
+#include <libdialect/graphs.h>
+#include <libdialect/hola.h>
+#include <libdialect/opts.h>
+#endif
+
+#include <functional>
+#include <mutex>
 #include <random>
 
 namespace cartocrow {
@@ -146,23 +154,21 @@ static void runKamadaKawaiConnected(ogdf::GraphAttributes& GA, std::mt19937& rng
     kk.call(GA);
 }
 
-void runKamadaKawai(ogdf::GraphAttributes& GA, unsigned seed) {
+// Lays out the graph of GA one connected component at a time with layoutConnected, which only has to handle
+// connected graphs, and places the components side by side in a row, a gap of the largest node size apart.
+// Node positions and edge bends are copied back. (SpringEmbedderKK gives NaN positions on a disconnected graph, as
+// the distance between components is infinite, and HOLA expects a connected graph too.)
+static void layoutPerComponent(ogdf::GraphAttributes& GA, const std::function<void(ogdf::GraphAttributes&)>& layoutConnected) {
     using namespace ogdf;
 
-    std::mt19937 rng(seed);
     const Graph& G = GA.constGraph();
     NodeArray<int> component(G);
     int components = connectedComponents(G, component);
-
     if (components <= 1) {
-        runKamadaKawaiConnected(GA, rng);
-        centerGraphAtOrigin(GA);
+        layoutConnected(GA);
         return;
     }
 
-    // SpringEmbedderKK gives NaN positions on a disconnected graph, as the distance between components is
-    // infinite. Each component is laid out on its own, and the components are placed side by side in a row,
-    // a gap of the largest node size apart.
     double gap = 0;
     for (node v : G.nodes) {
         gap = std::max({gap, GA.width(v), GA.height(v)});
@@ -172,6 +178,7 @@ void runKamadaKawai(ogdf::GraphAttributes& GA, unsigned seed) {
         Graph H;
         GraphAttributes HA(H, GraphAttributes::nodeGraphics | GraphAttributes::edgeGraphics);
         NodeArray<node> toH(G, nullptr);
+        EdgeArray<edge> toHEdge(G, nullptr);
         for (node v : G.nodes) {
             if (component[v] != c) continue;
             toH[v] = H.newNode();
@@ -179,10 +186,10 @@ void runKamadaKawai(ogdf::GraphAttributes& GA, unsigned seed) {
             HA.height(toH[v]) = GA.height(v);
         }
         for (edge e : G.edges) {
-            if (component[e->source()] == c) H.newEdge(toH[e->source()], toH[e->target()]);
+            if (component[e->source()] == c) toHEdge[e] = H.newEdge(toH[e->source()], toH[e->target()]);
         }
 
-        runKamadaKawaiConnected(HA, rng);
+        layoutConnected(HA);
 
         double minX = std::numeric_limits<double>::max(), maxX = std::numeric_limits<double>::lowest();
         double minY = std::numeric_limits<double>::max(), maxY = std::numeric_limits<double>::lowest();
@@ -192,6 +199,14 @@ void runKamadaKawai(ogdf::GraphAttributes& GA, unsigned seed) {
             minY = std::min(minY, HA.y(h) - HA.height(h) / 2);
             maxY = std::max(maxY, HA.y(h) + HA.height(h) / 2);
         }
+        for (edge h : H.edges) {
+            for (const DPoint& p : HA.bends(h)) {
+                minX = std::min(minX, p.m_x);
+                maxX = std::max(maxX, p.m_x);
+                minY = std::min(minY, p.m_y);
+                maxY = std::max(maxY, p.m_y);
+            }
+        }
         double dx = x - minX;
         double dy = -(minY + maxY) / 2;
         for (node v : G.nodes) {
@@ -199,11 +214,104 @@ void runKamadaKawai(ogdf::GraphAttributes& GA, unsigned seed) {
             GA.x(v) = HA.x(toH[v]) + dx;
             GA.y(v) = HA.y(toH[v]) + dy;
         }
+        for (edge e : G.edges) {
+            if (component[e->source()] != c) continue;
+            DPolyline& bends = GA.bends(e);
+            bends.clear();
+            for (const DPoint& p : HA.bends(toHEdge[e])) {
+                bends.pushBack(DPoint(p.m_x + dx, p.m_y + dy));
+            }
+        }
         x += maxX - minX + gap;
     }
+}
 
+void runKamadaKawai(ogdf::GraphAttributes& GA, unsigned seed) {
+    std::mt19937 rng(seed);
+    layoutPerComponent(GA, [&rng](ogdf::GraphAttributes& HA) { runKamadaKawaiConnected(HA, rng); });
     centerGraphAtOrigin(GA);
 }
+
+#ifdef HAVE_HOLA
+// Point where the segment from p0, inside the box with the given center and half sizes, towards p1 leaves the box,
+// or p1 if p1 is inside the box too.
+static ogdf::DPoint leaveBox(const Avoid::Point& p0, const Avoid::Point& p1, double cx, double cy, double hw, double hh) {
+    double dx = p1.x - p0.x;
+    double dy = p1.y - p0.y;
+    double t = 1;
+    if (dx > 0) t = std::min(t, (cx + hw - p0.x) / dx);
+    if (dx < 0) t = std::min(t, (cx - hw - p0.x) / dx);
+    if (dy > 0) t = std::min(t, (cy + hh - p0.y) / dy);
+    if (dy < 0) t = std::min(t, (cy - hh - p0.y) / dy);
+    t = std::max(t, 0.0);
+    return ogdf::DPoint(p0.x + t * dx, p0.y + t * dy);
+}
+
+// HOLA on a connected graph. The edge routes from HOLA run between the node centres; they are stored as OGDF bends
+// whose first and last points lie on the node boundaries, as in OGDF's orthogonal layout.
+static void runHolaConnected(ogdf::GraphAttributes& GA, double nudgingDistance) {
+    using namespace ogdf;
+
+    const Graph& G = GA.constGraph();
+    if (G.numberOfNodes() < 2) {
+        for (node v : G.nodes) {
+            GA.x(v) = 0;
+            GA.y(v) = 0;
+        }
+        return;
+    }
+
+    dialect::Graph D;
+    NodeArray<dialect::Node_SP> toD(G);
+    EdgeArray<dialect::Edge_SP> toDEdge(G);
+    for (node v : G.nodes) {
+        toD[v] = dialect::Node::allocate(GA.width(v), GA.height(v));
+        D.addNode(toD[v]);
+    }
+    for (edge e : G.edges) {
+        toDEdge[e] = D.addEdge(toD[e->source()], toD[e->target()]);
+    }
+
+    dialect::HolaOpts opts;
+    opts.routingAbs_nudgingDistance = nudgingDistance;
+    // HOLA can fail on some graphs, for example with "Infeasible collateral tree sep"; the exception is passed on.
+    dialect::doHOLA(D, opts);
+
+    for (node v : G.nodes) {
+        auto c = toD[v]->getCentre();
+        GA.x(v) = c.x;
+        GA.y(v) = c.y;
+    }
+    for (edge e : G.edges) {
+        DPolyline& bends = GA.bends(e);
+        bends.clear();
+        auto route = toDEdge[e]->getRoutePoints();
+        if (route.size() < 2) continue;
+        node s = e->source();
+        node t = e->target();
+        // Make the route run from the source to the target.
+        auto distance2 = [](const Avoid::Point& p, double x, double y) { return (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y); };
+        if (distance2(route.front(), GA.x(s), GA.y(s)) > distance2(route.back(), GA.x(s), GA.y(s))) {
+            std::reverse(route.begin(), route.end());
+        }
+        size_t n = route.size();
+        bends.pushBack(leaveBox(route[0], route[1], GA.x(s), GA.y(s), GA.width(s) / 2, GA.height(s) / 2));
+        for (size_t i = 1; i + 1 < n; ++i) {
+            bends.pushBack(DPoint(route[i].x, route[i].y));
+        }
+        bends.pushBack(leaveBox(route[n - 1], route[n - 2], GA.x(t), GA.y(t), GA.width(t) / 2, GA.height(t) / 2));
+    }
+}
+
+void runHola(ogdf::GraphAttributes& GA, double nudgingDistance) {
+    // libdialect numbers its nodes, edges and faces with static counters that are not thread-safe, so only one
+    // HOLA layout runs at a time.
+    static std::mutex holaMutex;
+    std::lock_guard<std::mutex> lock(holaMutex);
+    layoutPerComponent(GA, [nudgingDistance](ogdf::GraphAttributes& HA) { runHolaConnected(HA, nudgingDistance); });
+    centerGraphAtOrigin(GA);
+}
+#endif
 
 double layoutSize(const ogdf::GraphAttributes& GA, LayoutSizeCriterion criterion) {
     double minX = std::numeric_limits<double>::max();

@@ -158,7 +158,14 @@ private:
                 for (auto e : result.support->m_G.edges) {
                     maxEdgeSets = std::max(maxEdgeSets, static_cast<int>(result.support->edgeToSets(e).size()));
                 }
-                layoutSupport(result.support->m_GA, seed, maxEdgeSets);
+                try {
+                    layoutSupport(result.support->m_GA, seed, maxEdgeSets);
+                } catch (const std::exception& ex) {
+                    // A failed layout (HOLA fails on some graphs) does not count as a result.
+                    std::cerr << "Support layout of run " << r << " failed: " << ex.what() << std::endl;
+                    result.support = nullptr;
+                    return result;
+                }
                 double scale = 1.05 * minimumNonOverlappingScale(result.support->m_GA);
                 scaleNonOverlapping(result.support->m_GA, 1.05);
                 if (m_supportIsOrthogonal) result.edgeSpace = orthogonalSeparation(maxEdgeSets) * scale;
@@ -178,7 +185,7 @@ private:
             dialog.setMinimumDuration(500);
 
             // Each worker takes the next run number until all runs are taken or Stop is pressed, and keeps its
-            // best result. Run 0 is always computed, so that there is a result.
+            // best result. Run 0 is always computed, so that there is a result unless its layout fails.
             std::atomic<int> next{0};
             std::atomic<int> done{0};
             std::atomic<bool> stop{false};
@@ -214,6 +221,10 @@ private:
             }
         }
 
+        if (!best.support) {
+            std::cerr << "The support layout failed in every run; nothing is drawn." << std::endl;
+            return;
+        }
         auto ssg = best.ssg;
         auto support = best.support;
         double supportEdgeSpace = best.edgeSpace;

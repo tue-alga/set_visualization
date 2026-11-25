@@ -24,6 +24,22 @@ find_package(CartoCrow REQUIRED)
 
 find_package(ogdf REQUIRED)
 
+# Optional: HOLA (adaptagrams' libdialect) as an alternative support layout. Point these at the "cola" folder of an
+# adaptagrams checkout that builds with MSVC, and at the folder with its built static libraries.
+set(ADAPTAGRAMS_INCLUDE_DIR "" CACHE PATH "The cola folder of an adaptagrams checkout (enables the HOLA layout)")
+set(ADAPTAGRAMS_LIBRARY_DIR "" CACHE PATH "Folder with the built adaptagrams libraries dialect, cola, avoid, vpsc and topology")
+if (ADAPTAGRAMS_INCLUDE_DIR AND ADAPTAGRAMS_LIBRARY_DIR)
+	add_library(adaptagrams INTERFACE)
+	target_include_directories(adaptagrams INTERFACE ${ADAPTAGRAMS_INCLUDE_DIR})
+	foreach (component dialect cola avoid vpsc topology)
+		find_library(ADAPTAGRAMS_${component}_LIBRARY NAMES ${component} PATHS ${ADAPTAGRAMS_LIBRARY_DIR} NO_DEFAULT_PATH REQUIRED)
+		target_link_libraries(adaptagrams INTERFACE ${ADAPTAGRAMS_${component}_LIBRARY})
+	endforeach ()
+	# The libraries are built with these definitions; LIBAVOID_EXPORTS keeps libavoid's headers from expecting a DLL.
+	target_compile_definitions(adaptagrams INTERFACE HAVE_HOLA LIBAVOID_EXPORTS NOMINMAX)
+	message(STATUS "HOLA layout enabled with adaptagrams from ${ADAPTAGRAMS_LIBRARY_DIR}")
+endif ()
+
 if (NOT EMSCRIPTEN)
 	# Let CMake automatically handle Qt's "Meta-Object Compiler" preprocessor
 	set(CMAKE_AUTOMOC ON)

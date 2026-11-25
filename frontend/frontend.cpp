@@ -82,13 +82,19 @@ void Frontend::update() {
     updateZoneSetSystem();
     if (attach) attachSetLabelsToZones();
 
-    m_supportIsOrthogonal = cur.endsWith("orthogonal");
+    // Both the orthogonal layout and HOLA keep edges apart by orthogonalSeparation.
+    m_supportIsOrthogonal = cur.endsWith("orthogonal") || cur.endsWith("HOLA");
 
     auto kk = [](ogdf::GraphAttributes& GA, unsigned seed) { runKamadaKawai(GA, seed); };
     auto kkSupport = [](ogdf::GraphAttributes& GA, unsigned seed, int) { runKamadaKawai(GA, seed); };
     auto orthogonalSupport = [this](ogdf::GraphAttributes& GA, unsigned, int maxEdgeSets) {
         runOrthogonal(GA, orthogonalSeparation(maxEdgeSets), 10);
     };
+#ifdef HAVE_HOLA
+    auto holaSupport = [this](ogdf::GraphAttributes& GA, unsigned, int maxEdgeSets) {
+        runHola(GA, orthogonalSeparation(maxEdgeSets));
+    };
+#endif
     // The orthogonal layout does not depend on the seed, so different runs come from different KK layouts and
     // therefore different supports.
     int orthogonalRepeats = m_layoutSupport->isChecked() ? m_orthogonalRuns : 1;
@@ -103,6 +109,13 @@ void Frontend::update() {
         run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::bipartite, kk, orthogonalSupport, cur.toStdString(), m_layoutSupport->isChecked(), orthogonalRepeats);
     } else if (cur == "Bipartite zone graph KK") {
         run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::bipartite, kk, kkSupport, cur.toStdString(), m_layoutSupport->isChecked());
+#ifdef HAVE_HOLA
+    } else if (cur == "Zone graph HOLA") {
+        // HOLA does not depend on the seed either.
+        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::element2Section, kk, holaSupport, cur.toStdString(), m_layoutSupport->isChecked(), orthogonalRepeats);
+    } else if (cur == "Bipartite zone graph HOLA") {
+        run<SSZ>(m_ss_zone, ::SetSystemGraph<SSZ>::bipartite, kk, holaSupport, cur.toStdString(), m_layoutSupport->isChecked(), orthogonalRepeats);
+#endif
     } else {
         std::cerr << "Unknown layout!" << std::endl;
     }
@@ -166,6 +179,10 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
     m_layoutCB->addItem("Element graph KK");
     m_layoutCB->addItem("Bipartite zone graph orthogonal");
     m_layoutCB->addItem("Bipartite zone graph KK");
+#ifdef HAVE_HOLA
+    m_layoutCB->addItem("Zone graph HOLA");
+    m_layoutCB->addItem("Bipartite zone graph HOLA");
+#endif
     
     vLayout->addWidget(m_layoutCB);
 
@@ -215,6 +232,7 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
     connect(m_layoutSupport, &QCheckBox::stateChanged, [this]() {
         update();
     });
+
 
     auto* orthogonalRunsLabel = new QLabel("Orthogonal layout runs");
     vLayout->addWidget(orthogonalRunsLabel);
