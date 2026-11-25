@@ -18,6 +18,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QSpinBox>
+#include <QDoubleSpinBox>
 #include <QLabel>
 #include <QProgressDialog>
 
@@ -216,7 +217,9 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
     smoothingSlider->setValue(10);
     m_smoothing = smoothingSlider->value();
 
-    auto scalingSliderLabel = new QLabel("Scaling");
+    // Scales the support layout's node positions and edge bends (not the node sizes) before the kelp painting is
+    // computed, to make the drawing more compact or more spread out without recomputing the layout.
+    auto scalingSliderLabel = new QLabel();
     vLayout->addWidget(scalingSliderLabel);
     auto scalingSlider = new DoubleSlider();
     scalingSlider->setOrientation(Qt::Horizontal);
@@ -225,6 +228,11 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
     scalingSlider->setMaximum(1.2);
     scalingSlider->setValue(1);
     m_scale = scalingSlider->value();
+    auto showScaling = [scalingSliderLabel](double v) {
+        scalingSliderLabel->setText(QString("Scaling: %1").arg(v, 0, 'f', 2));
+    };
+    showScaling(m_scale);
+    connect(scalingSlider, &DoubleSlider::valueChanged, scalingSliderLabel, showScaling);
 
     m_layoutSupport = new QCheckBox("Layout support graph?");
     vLayout->addWidget(m_layoutSupport);
@@ -233,6 +241,29 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
         update();
     });
 
+    auto* scaleNonOverlappingCheckBox = new QCheckBox("Scale layouts to remove node overlaps, times:");
+    scaleNonOverlappingCheckBox->setChecked(m_scaleNonOverlapping);
+    vLayout->addWidget(scaleNonOverlappingCheckBox);
+
+    connect(scaleNonOverlappingCheckBox, &QCheckBox::stateChanged, [this, scaleNonOverlappingCheckBox]() {
+        m_scaleNonOverlapping = scaleNonOverlappingCheckBox->isChecked();
+        update();
+    });
+
+    // Factor on the smallest scale at which nodes do not overlap: 1 makes the closest nodes touch, larger values
+    // leave room between the nodes in proportion to their distances.
+    auto* nonOverlapFactorSpinBox = new QDoubleSpinBox();
+    nonOverlapFactorSpinBox->setRange(1.0, 5.0);
+    nonOverlapFactorSpinBox->setDecimals(2);
+    nonOverlapFactorSpinBox->setSingleStep(0.05);
+    nonOverlapFactorSpinBox->setValue(m_nonOverlapFactor);
+    vLayout->addWidget(nonOverlapFactorSpinBox);
+
+    connect(nonOverlapFactorSpinBox, &QDoubleSpinBox::editingFinished, [this, nonOverlapFactorSpinBox]() {
+        if (nonOverlapFactorSpinBox->value() == m_nonOverlapFactor) return;
+        m_nonOverlapFactor = nonOverlapFactorSpinBox->value();
+        update();
+    });
 
     auto* orthogonalRunsLabel = new QLabel("Orthogonal layout runs");
     vLayout->addWidget(orthogonalRunsLabel);

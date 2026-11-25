@@ -53,6 +53,11 @@ private:
     double m_padding;
     double m_smoothing;
     double m_scale;
+    // Whether layouts are scaled with scaleNonOverlapping, to m_nonOverlapFactor times the smallest scale at which
+    // nodes do not overlap. This scales node positions and edge bends but not node sizes; edge ends are moved back
+    // onto the node boundaries.
+    bool m_scaleNonOverlapping = true;
+    double m_nonOverlapFactor = 1.05;
     bool m_wideEdges = true;
     bool m_diagonalEnds = true;
     bool m_fillGaps = true;
@@ -150,7 +155,7 @@ private:
             result.run = r;
             result.ssg = ssToGraph(ss, m_padding);
             layoutInitial(result.ssg->m_GA, seed);
-            scaleNonOverlapping(result.ssg->m_GA, 1.05);
+            if (m_scaleNonOverlapping) scaleNonOverlapping(result.ssg->m_GA, m_nonOverlapFactor);
 
             result.support = mstApproximateSupport(*result.ssg);
             if (doLayoutSupport) {
@@ -166,8 +171,8 @@ private:
                     result.support = nullptr;
                     return result;
                 }
-                double scale = 1.05 * minimumNonOverlappingScale(result.support->m_GA);
-                scaleNonOverlapping(result.support->m_GA, 1.05);
+                double scale = 1;
+                if (m_scaleNonOverlapping) scale = scaleNonOverlapping(result.support->m_GA, m_nonOverlapFactor);
                 if (m_supportIsOrthogonal) result.edgeSpace = orthogonalSeparation(maxEdgeSets) * scale;
             }
             result.size = layoutSize(result.support->m_GA, m_layoutSizeCriterion);

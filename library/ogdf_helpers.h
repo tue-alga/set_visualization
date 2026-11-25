@@ -22,9 +22,12 @@
 
 namespace cartocrow {
 
+// Smallest scale of the node positions at which no two nodes overlap (node sizes are not scaled).
 double minimumNonOverlappingScale(const ogdf::GraphAttributes &GA);
 void scaleGraph(ogdf::GraphAttributes &GA, double scale);
-void scaleNonOverlapping(ogdf::GraphAttributes &GA, double factor);
+// Scales the layout to factor times the smallest scale at which no two nodes overlap; a factor above 1 leaves room
+// between the nodes in proportion to their distances. Returns the scale used.
+double scaleNonOverlapping(ogdf::GraphAttributes &GA, double factor);
 void translateGraph(ogdf::GraphAttributes &GA, double dx, double dy);
 void centerGraphAtOrigin(ogdf::GraphAttributes &GA);
 void runKamadaKawai(ogdf::GraphAttributes& GA);

@@ -53,6 +53,30 @@ double minimumNonOverlappingScale(const ogdf::GraphAttributes &GA) {
     return requiredScale;
 }
 
+// The point where the line from `from` through `toward` enters the box of node n, coming from `from`, which lies
+// outside the box. The point may lie before or beyond `toward`. Returns `toward` if `from` lies inside the box or
+// the line misses it.
+static ogdf::DPoint enterNodeBox(const ogdf::node& n, const ogdf::GraphAttributes& GA, const ogdf::DPoint& from, const ogdf::DPoint& toward) {
+    double d[2] = {toward.m_x - from.m_x, toward.m_y - from.m_y};
+    double p[2] = {from.m_x, from.m_y};
+    double lo[2] = {GA.x(n) - GA.width(n) / 2, GA.y(n) - GA.height(n) / 2};
+    double hi[2] = {GA.x(n) + GA.width(n) / 2, GA.y(n) + GA.height(n) / 2};
+    double tEnter = -std::numeric_limits<double>::infinity();
+    double tExit = std::numeric_limits<double>::infinity();
+    for (int axis = 0; axis < 2; ++axis) {
+        if (d[axis] == 0) {
+            if (p[axis] < lo[axis] || p[axis] > hi[axis]) return toward;
+            continue;
+        }
+        double t1 = (lo[axis] - p[axis]) / d[axis];
+        double t2 = (hi[axis] - p[axis]) / d[axis];
+        tEnter = std::max(tEnter, std::min(t1, t2));
+        tExit = std::min(tExit, std::max(t1, t2));
+    }
+    if (tEnter > tExit || tEnter < 0) return toward;
+    return ogdf::DPoint(p[0] + tEnter * d[0], p[1] + tEnter * d[1]);
+}
+
 void scaleGraph(ogdf::GraphAttributes &GA, double scale) {
     // Nodes
     for (ogdf::node v : GA.constGraph().nodes) {
@@ -68,12 +92,27 @@ void scaleGraph(ogdf::GraphAttributes &GA, double scale) {
             p.m_x *= scale;
             p.m_y *= scale;
         }
+
+        // The node sizes are not scaled, so the first and last bends (the edge's attachment points on the node
+        // boundaries in the orthogonal layouts) no longer lie on the boundaries. They are moved along their end
+        // segment back onto the node box, which keeps the segment's direction: horizontal and vertical segments
+        // stay that way.
+        if (bends.size() < 2) continue;
+        std::vector<ogdf::DPoint> pts(bends.begin(), bends.end());
+        size_t n = pts.size();
+        pts[0] = enterNodeBox(e->source(), GA, pts[1], pts[0]);
+        pts[n - 1] = enterNodeBox(e->target(), GA, pts[n - 2], pts[n - 1]);
+        bends.clear();
+        for (const auto& p : pts) {
+            bends.pushBack(p);
+        }
     }
 }
 
-void scaleNonOverlapping(ogdf::GraphAttributes &GA, double factor) {
-    double s = minimumNonOverlappingScale(GA);
-    scaleGraph(GA, factor * s);
+double scaleNonOverlapping(ogdf::GraphAttributes &GA, double factor) {
+    double s = factor * minimumNonOverlappingScale(GA);
+    scaleGraph(GA, s);
+    return s;
 }
 
 void translateGraph(ogdf::GraphAttributes &GA, double dx, double dy) {
