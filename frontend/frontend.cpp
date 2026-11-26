@@ -190,7 +190,12 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
     
     vLayout->addWidget(m_layoutCB);
 
-    connect(m_layoutCB, &QComboBox::currentTextChanged, [this]() {
+    connect(m_layoutCB, &QComboBox::currentTextChanged, [this](const QString& layout) {
+        // The support is laid out by default only for the orthogonal and HOLA layouts, not for Kamada-Kawai.
+        // Signals are blocked so that the layout is computed once, below.
+        m_layoutSupport->blockSignals(true);
+        m_layoutSupport->setChecked(!layout.contains("KK"));
+        m_layoutSupport->blockSignals(false);
         update();
     });
 
@@ -251,6 +256,7 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
     });
 
     m_layoutSupport = new QCheckBox("Layout support graph?");
+    m_layoutSupport->setChecked(true);
     vLayout->addWidget(m_layoutSupport);
 
     connect(m_layoutSupport, &QCheckBox::stateChanged, [this]() {
@@ -281,13 +287,19 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
         update();
     });
 
+    // Options of the repeated orthogonal (and HOLA) support layouts, shown only when such a layout is used.
+    auto* orthogonalOptions = new QWidget();
+    auto* orthogonalLayout = new QVBoxLayout(orthogonalOptions);
+    orthogonalLayout->setContentsMargins(0, 0, 0, 0);
+    vLayout->addWidget(orthogonalOptions);
+
     auto* orthogonalRunsLabel = new QLabel("Orthogonal layout runs");
-    vLayout->addWidget(orthogonalRunsLabel);
+    orthogonalLayout->addWidget(orthogonalRunsLabel);
     auto* orthogonalRunsSpinBox = new QSpinBox();
     orthogonalRunsSpinBox->setMinimum(1);
     orthogonalRunsSpinBox->setMaximum(10000);
     orthogonalRunsSpinBox->setValue(m_orthogonalRuns);
-    vLayout->addWidget(orthogonalRunsSpinBox);
+    orthogonalLayout->addWidget(orthogonalRunsSpinBox);
 
     connect(orthogonalRunsSpinBox, &QSpinBox::editingFinished, [this, orthogonalRunsSpinBox]() {
         if (orthogonalRunsSpinBox->value() == m_orthogonalRuns) return;
@@ -296,17 +308,26 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
     });
 
     auto* layoutSizeLabel = new QLabel("Orthogonal layout: keep run with smallest");
-    vLayout->addWidget(layoutSizeLabel);
+    orthogonalLayout->addWidget(layoutSizeLabel);
     auto* layoutSizeCB = new QComboBox();
     layoutSizeCB->addItem("Bounding box area");
     layoutSizeCB->addItem("Bounding box max dimension");
     layoutSizeCB->setCurrentIndex(m_layoutSizeCriterion == LayoutSizeCriterion::MaxDimension ? 1 : 0);
-    vLayout->addWidget(layoutSizeCB);
+    orthogonalLayout->addWidget(layoutSizeCB);
 
     connect(layoutSizeCB, QOverload<int>::of(&QComboBox::currentIndexChanged), [this](int index) {
         m_layoutSizeCriterion = index == 1 ? LayoutSizeCriterion::MaxDimension : LayoutSizeCriterion::Area;
         update();
     });
+
+    auto showOrthogonalOptions = [this, orthogonalOptions]() {
+        auto layout = m_layoutCB->currentText();
+        bool orthogonal = layout.contains("orthogonal") || layout.contains("HOLA");
+        orthogonalOptions->setVisible(m_layoutSupport->isChecked() && orthogonal);
+    };
+    showOrthogonalOptions();
+    connect(m_layoutCB, &QComboBox::currentTextChanged, orthogonalOptions, showOrthogonalOptions);
+    connect(m_layoutSupport, &QCheckBox::stateChanged, orthogonalOptions, showOrthogonalOptions);
 
     auto* setLabelsCheckBox = new QCheckBox("Set names as elements");
     setLabelsCheckBox->setChecked(m_setLabels);
