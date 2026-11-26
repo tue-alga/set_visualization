@@ -61,6 +61,11 @@ private:
     bool m_wideEdges = true;
     bool m_diagonalEnds = true;
     bool m_fillGaps = true;
+    // Whether to add support edges that let gaps in set shapes be filled (addGapClosingEdges), and the largest gap
+    // between facing nodes bridged by a new edge, as a factor of the padding. m_gapEdges records the added edges.
+    bool m_closeGaps = true;
+    double m_maxGapFactor = 3;
+    GapEdges m_gapEdges;
     int m_orthogonalRuns = 100;
     // Whether the support graph is laid out with the orthogonal layout (set in update()).
     bool m_supportIsOrthogonal = false;
@@ -75,7 +80,7 @@ private:
 
     // How the support graph is computed: the union of a minimum spanning tree per set, or MSTIteration.
     enum class SupportAlgorithm { UnionOfSpanningTrees, MSTIteration };
-    SupportAlgorithm m_supportAlgorithm = SupportAlgorithm::UnionOfSpanningTrees;
+    SupportAlgorithm m_supportAlgorithm = SupportAlgorithm::MSTIteration;
 
 
     QCheckBox* m_layoutSupport;
@@ -252,6 +257,9 @@ private:
 
         m_setSystemGraphSupport = support;
         m_supportGA = support->m_GA;
+        // A new support: the edges added to the previous one are gone with it.
+        m_gapEdges = GapEdges();
+        if (m_closeGaps) m_gapEdges = addGapClosingEdges(*support, m_padding, m_maxGapFactor * m_padding);
         auto supportP = std::make_shared<SetSystemGraphKelpPainting<Set_system>>(support, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps);
         m_kelpPainting = supportP;
         m_kelpPaintingName = name + ": Final support";

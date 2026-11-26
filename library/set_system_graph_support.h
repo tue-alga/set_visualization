@@ -4,6 +4,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 
 namespace cartocrow::set_visualization {
 template <class Set_system>
@@ -177,5 +178,241 @@ mstIterationSupport(SetSystemGraph<Set_system>& ssg) {
         addTreeToSupport(*sup, *setGraphs[i], *trees[i], setHandles[i]);
     }
     return sup;
+}
+// Edges added to a support to close gaps (see addGapClosingEdges), so that they can be taken out again.
+struct GapEdges {
+    // Edges that were new in the support.
+    std::vector<ogdf::edge> added;
+    // Existing edges that got the set with this index.
+    std::vector<std::pair<ogdf::edge, size_t>> extended;
+};
+
+// Takes the edges recorded in gapEdges out of the support again.
+template <class Set_system>
+void removeGapClosingEdges(SetSystemGraphSupport<Set_system>& sup, GapEdges& gapEdges) {
+    for (auto& [e, setIndex] : gapEdges.extended) {
+        auto& sets = sup.m_edgeToSets[e];
+        auto it = std::find_if(sets.begin(), sets.end(), [&](const auto& sh) { return sh.index == setIndex; });
+        if (it != sets.end()) sets.erase(it);
+    }
+    for (auto e : gapEdges.added) {
+        sup.m_G.delEdge(e);
+    }
+    gapEdges = GapEdges();
+}
+
+// Adds edges to the laid-out support where they let a gap in a set's shape be filled, without changing the layout.
+// For a set S, candidates connect two nodes u and v of S:
+//  (a) a support edge between u and v that other sets use but S does not (it already has a route);
+//  (b) a new straight edge, if u's and v's boxes face each other horizontally or vertically, overlapping by at
+//      least padding across the gap, at most maxGap apart, and no other node lies in between.
+// S's edges already connect u and v, so a candidate closes a cycle: the path between u and v in S's edges plus the
+// candidate. The face of that cycle (its polygon through the node centres) must satisfy the KelpFusion rules for
+// filling faces (Meulemans et al. 2013): it contains no node outside S; no edge of a set drawn before S (lower
+// index) runs through it or through the new edge's corridor; and where the cycle uses an edge of such a set T, all
+// of the cycle's nodes are in T. Sets are handled in drawing order, candidates (a) before (b), shortest first.
+template <class Set_system>
+GapEdges addGapClosingEdges(SetSystemGraphSupport<Set_system>& sup, double padding, double maxGap) {
+    using namespace ogdf;
+    using Set_handle = typename Set_system::Set_handle;
+    using Element_handle = typename Set_system::Element_handle;
+
+    GapEdges result;
+    auto& G = sup.m_G;
+    auto& GA = sup.m_GA;
+    const auto& ss = sup.m_ss;
+
+    auto inSet = [&](node x, const Set_handle& sh) {
+        auto h = *sup.m_setSystemHandles[x];
+        if (auto* ehP = std::get_if<Element_handle>(&h)) return ss.isElementOf(*ehP, sh);
+        return std::get<Set_handle>(h) == sh;
+    };
+    auto hasSet = [&](edge e, size_t setIndex) {
+        for (const auto& sh : sup.m_edgeToSets[e]) {
+            if (sh.index == setIndex) return true;
+        }
+        return false;
+    };
+    auto boxOf = [&](node x) {
+        return Rectangle<Inexact>(GA.x(x) - GA.width(x) / 2, GA.y(x) - GA.height(x) / 2,
+                                  GA.x(x) + GA.width(x) / 2, GA.y(x) + GA.height(x) / 2);
+    };
+    auto centre = [&](node x) { return Point<Inexact>(GA.x(x), GA.y(x)); };
+    auto addSetSorted = [&](edge e, const Set_handle& sh) {
+        auto& sets = sup.m_edgeToSets[e];
+        auto it = std::find_if(sets.begin(), sets.end(), [&](const auto& other) { return other.index > sh.index; });
+        sets.insert(it, sh);
+    };
+    // Points along the edge's polyline, half a padding apart, outside its end nodes' boxes.
+    auto samples = [&](edge e) {
+        std::vector<Point<Inexact>> points;
+        auto pl = getPolyline(e, GA);
+        auto bs = boxOf(e->source());
+        auto bt = boxOf(e->target());
+        for (int i = 0; i + 1 < pl.num_vertices(); ++i) {
+            auto a = pl.vertex(i);
+            auto d = pl.vertex(i + 1) - a;
+            int n = std::max(1, static_cast<int>(std::ceil(std::sqrt(d.squared_length()) / (padding / 2))));
+            for (int j = 0; j <= n; ++j) {
+                auto p = a + d * (static_cast<double>(j) / n);
+                if (!bs.has_on_unbounded_side(p) || !bt.has_on_unbounded_side(p)) continue;
+                points.push_back(p);
+            }
+        }
+        return points;
+    };
+
+    for (const auto& sh : ss.setHandles()) {
+        std::vector<node> members;
+        for (node x : G.nodes) {
+            if (inSet(x, sh)) members.push_back(x);
+        }
+        if (members.size() < 3) continue; // a gap needs at least three nodes of the set
+
+        // Whether the cycle closed by connecting u and v (through viaEdge, or a new edge in the given corridor)
+        // may be filled.
+        auto faceAllowed = [&](node u, node v, edge viaEdge, const std::optional<Rectangle<Inexact>>& corridor) {
+            // The path from u to v in S's current edges (fewest edges), not using viaEdge.
+            NodeArray<edge> pred(G, nullptr);
+            NodeArray<bool> seen(G, false);
+            std::vector<node> queue{u};
+            seen[u] = true;
+            for (size_t i = 0; i < queue.size() && !seen[v]; ++i) {
+                node x = queue[i];
+                for (adjEntry adj : x->adjEntries) {
+                    edge e = adj->theEdge();
+                    if (e == viaEdge || !hasSet(e, sh.index)) continue;
+                    node y = adj->twinNode();
+                    if (seen[y]) continue;
+                    seen[y] = true;
+                    pred[y] = e;
+                    queue.push_back(y);
+                }
+            }
+            if (!seen[v]) return false;
+            std::vector<node> cycle{v};
+            std::vector<edge> cycleEdges;
+            for (node x = v; x != u;) {
+                edge e = pred[x];
+                cycleEdges.push_back(e);
+                x = e->opposite(x);
+                cycle.push_back(x);
+            }
+            if (cycle.size() < 3) return false;
+
+            Polygon<Inexact> face;
+            for (node x : cycle) face.push_back(centre(x));
+            if (!face.is_simple()) return false;
+
+            // Rule 2: no node outside S inside the face.
+            for (node x : G.nodes) {
+                if (!inSet(x, sh) && face.bounded_side(centre(x)) == CGAL::ON_BOUNDED_SIDE) return false;
+            }
+            // Rule 3: no edge of a set drawn before S through the face or the corridor.
+            // The cycle's own edges bound the face; rule 4 handles them.
+            for (edge e : G.edges) {
+                if (e == viaEdge || std::find(cycleEdges.begin(), cycleEdges.end(), e) != cycleEdges.end()) continue;
+                bool earlier = false;
+                for (const auto& other : sup.m_edgeToSets[e]) {
+                    if (other.index < sh.index) earlier = true;
+                }
+                if (!earlier) continue;
+                for (const auto& p : samples(e)) {
+                    if (face.bounded_side(p) == CGAL::ON_BOUNDED_SIDE) return false;
+                    if (corridor && corridor->has_on_bounded_side(p)) return false;
+                }
+            }
+            // Rule 4: an edge of the cycle shared with an earlier set T needs all the cycle's nodes in T.
+            std::vector<edge> boundary = cycleEdges;
+            if (viaEdge) boundary.push_back(viaEdge);
+            for (edge e : boundary) {
+                for (const auto& other : sup.m_edgeToSets[e]) {
+                    if (other.index >= sh.index) continue;
+                    for (node x : cycle) {
+                        if (!inSet(x, other)) return false;
+                    }
+                }
+            }
+            return true;
+        };
+
+        // (a) Edges that other sets use between two nodes of S.
+        std::vector<std::pair<double, edge>> shared;
+        for (edge e : G.edges) {
+            if (hasSet(e, sh.index) || !inSet(e->source(), sh) || !inSet(e->target(), sh)) continue;
+            auto pl = getPolyline(e, GA);
+            double length = 0;
+            for (int i = 0; i + 1 < pl.num_vertices(); ++i) {
+                length += std::sqrt(CGAL::squared_distance(pl.vertex(i), pl.vertex(i + 1)));
+            }
+            shared.emplace_back(length, e);
+        }
+        std::sort(shared.begin(), shared.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (const auto& [length, e] : shared) {
+            if (!faceAllowed(e->source(), e->target(), e, std::nullopt)) continue;
+            addSetSorted(e, sh);
+            result.extended.emplace_back(e, sh.index);
+        }
+
+        // (b) New straight edges between facing nodes of S.
+        struct Facing {
+            double gap;
+            node u;
+            node v;
+            Rectangle<Inexact> corridor;
+            DPoint pu;
+            DPoint pv;
+        };
+        std::vector<Facing> facing;
+        for (size_t i = 0; i < members.size(); ++i) {
+            for (size_t j = i + 1; j < members.size(); ++j) {
+                node u = members[i];
+                node v = members[j];
+                if (edgeExists(u, v) != nullptr) continue;
+                auto bu = boxOf(u);
+                auto bv = boxOf(v);
+                for (int horizontal = 0; horizontal < 2; ++horizontal) {
+                    double acrossLo = horizontal ? std::max(bu.ymin(), bv.ymin()) : std::max(bu.xmin(), bv.xmin());
+                    double acrossHi = horizontal ? std::min(bu.ymax(), bv.ymax()) : std::min(bu.xmax(), bv.xmax());
+                    if (acrossHi - acrossLo < padding) continue;
+                    bool uFirst = horizontal ? bu.xmax() <= bv.xmin() : bu.ymax() <= bv.ymin();
+                    const auto& first = uFirst ? bu : bv;
+                    const auto& second = uFirst ? bv : bu;
+                    double lo = horizontal ? first.xmax() : first.ymax();
+                    double hi = horizontal ? second.xmin() : second.ymin();
+                    double gap = hi - lo;
+                    if (gap <= 0 || gap > maxGap) continue;
+                    Rectangle<Inexact> corridor = horizontal ? Rectangle<Inexact>(lo, acrossLo, hi, acrossHi)
+                                                             : Rectangle<Inexact>(acrossLo, lo, acrossHi, hi);
+                    bool blocked = false;
+                    for (node x : G.nodes) {
+                        if (x == u || x == v) continue;
+                        auto bx = boxOf(x);
+                        if (bx.xmin() < corridor.xmax() && bx.xmax() > corridor.xmin() &&
+                            bx.ymin() < corridor.ymax() && bx.ymax() > corridor.ymin()) {
+                            blocked = true;
+                        }
+                    }
+                    if (blocked) continue;
+                    double mid = (acrossLo + acrossHi) / 2;
+                    DPoint pFirst = horizontal ? DPoint(lo, mid) : DPoint(mid, lo);
+                    DPoint pSecond = horizontal ? DPoint(hi, mid) : DPoint(mid, hi);
+                    facing.push_back({gap, u, v, corridor, uFirst ? pFirst : pSecond, uFirst ? pSecond : pFirst});
+                }
+            }
+        }
+        std::sort(facing.begin(), facing.end(), [](const auto& a, const auto& b) { return a.gap < b.gap; });
+        for (const auto& f : facing) {
+            if (edgeExists(f.u, f.v) != nullptr) continue;
+            if (!faceAllowed(f.u, f.v, nullptr, f.corridor)) continue;
+            edge e = G.newEdge(f.u, f.v);
+            GA.bends(e).clear();
+            GA.bends(e).pushBack(f.pu);
+            GA.bends(e).pushBack(f.pv);
+            sup.m_edgeToSets[e].push_back(sh);
+            result.added.push_back(e);
+        }
+    }
+    return result;
 }
 }

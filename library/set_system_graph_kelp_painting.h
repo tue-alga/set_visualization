@@ -454,10 +454,18 @@ public:
     };
 
     // Fills the holes of each set's shape where the fill would not cover anything: the hole may not contain any
-    // part of the shapes of sets drawn earlier (lower index). Sets drawn later and the nodes are drawn on top of the
+    // part of the shapes of sets drawn earlier (lower index), unless it lies within that set's outer boundary, and no
+    // node outside the set. Sets drawn later and the nodes are drawn on top of the
     // fill, so they stay visible. The test uses the shapes before any hole is filled.
     void fillEmptyHoles() {
         std::vector<CSPolygonSet> filled = m_setShapes;
+        // Each set's shape with all its holes filled.
+        std::vector<CSPolygonSet> outer(m_setShapes.size());
+        for (size_t si = 0; si < m_setShapes.size(); ++si) {
+            std::vector<CSPolygonWithHoles> polygons;
+            m_setShapes[si].polygons_with_holes(std::back_inserter(polygons));
+            for (const auto& polygon : polygons) outer[si].join(polygon.outer_boundary());
+        }
         for (size_t si = 0; si < m_setShapes.size(); ++si) {
             std::vector<CSPolygonWithHoles> polygons;
             m_setShapes[si].polygons_with_holes(std::back_inserter(polygons));
@@ -468,10 +476,28 @@ public:
                     CSPolygonSet holeSet;
                     holeSet.insert(hole);
 
+                    // Whether filling the hole would cover an earlier set or a node of another set.
                     bool coversEarlier = false;
+                    // An earlier set may be covered where the hole lies within that set's outer boundary: it then
+                    // stays one region around the hole.
                     for (size_t ti = 0; ti < si && !coversEarlier; ++ti) {
                         CSPolygonSet common = holeSet;
                         common.intersection(m_setShapes[ti]);
+                        if (common.is_empty()) continue;
+                        CSPolygonSet outside = holeSet;
+                        outside.difference(outer[ti]);
+                        coversEarlier = !outside.is_empty();
+                    }
+                    // KelpFusion's rule against false memberships: no node outside the set inside the hole.
+                    for (const auto& x : m_ssg->m_G.nodes) {
+                        if (coversEarlier) break;
+                        auto sets = setsAt(x);
+                        if (std::any_of(sets.begin(), sets.end(), [si](const auto& sh) { return sh.index == si; })) continue;
+                        const auto& GA = m_ssg->m_GA;
+                        Rectangle<Inexact> box(GA.x(x) - GA.width(x) / 2, GA.y(x) - GA.height(x) / 2,
+                                               GA.x(x) + GA.width(x) / 2, GA.y(x) + GA.height(x) / 2);
+                        CSPolygonSet common = holeSet;
+                        common.intersection(rectToCSPS(box));
                         coversEarlier = !common.is_empty();
                     }
                     if (!coversEarlier) filled[si].join(holeSet);

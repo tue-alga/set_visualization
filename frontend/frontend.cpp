@@ -126,8 +126,11 @@ void Frontend::updateKelpPaintings() {
     std::visit([this](auto& sup) {
         auto copy = m_supportGA;
         scaleGraph(copy, m_scale);
+        // The gap-closing edges depend on the drawn geometry and the settings, so they are recomputed.
+        removeGapClosingEdges(*sup, m_gapEdges);
         sup->m_GA = copy;
-        auto kelpPainting = 
+        if (m_closeGaps) m_gapEdges = addGapClosingEdges(*sup, m_padding, m_maxGapFactor * m_padding);
+        auto kelpPainting =
             std::make_shared<
                 SetSystemGraphKelpPainting<
                     typename std::remove_reference_t<decltype(*sup)>::Set_System
@@ -239,6 +242,7 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
     auto* supportAlgorithmCB = new QComboBox();
     supportAlgorithmCB->addItem("Union of spanning trees");
     supportAlgorithmCB->addItem("MSTIteration");
+    supportAlgorithmCB->setCurrentIndex(m_supportAlgorithm == SupportAlgorithm::MSTIteration ? 1 : 0);
     vLayout->addWidget(supportAlgorithmCB);
 
     connect(supportAlgorithmCB, QOverload<int>::of(&QComboBox::currentIndexChanged), [this](int index) {
@@ -296,6 +300,7 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
     auto* layoutSizeCB = new QComboBox();
     layoutSizeCB->addItem("Bounding box area");
     layoutSizeCB->addItem("Bounding box max dimension");
+    layoutSizeCB->setCurrentIndex(m_layoutSizeCriterion == LayoutSizeCriterion::MaxDimension ? 1 : 0);
     vLayout->addWidget(layoutSizeCB);
 
     connect(layoutSizeCB, QOverload<int>::of(&QComboBox::currentIndexChanged), [this](int index) {
@@ -345,6 +350,29 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
 
     connect(fillGapsCheckBox, &QCheckBox::stateChanged, [this, fillGapsCheckBox]() {
         m_fillGaps = fillGapsCheckBox->isChecked();
+        updateKelpPaintings();
+    });
+
+    auto* closeGapsCheckBox = new QCheckBox("Close gaps with extra edges, up to (x padding):");
+    closeGapsCheckBox->setChecked(m_closeGaps);
+    vLayout->addWidget(closeGapsCheckBox);
+
+    connect(closeGapsCheckBox, &QCheckBox::stateChanged, [this, closeGapsCheckBox]() {
+        m_closeGaps = closeGapsCheckBox->isChecked();
+        updateKelpPaintings();
+    });
+
+    // The largest gap between facing nodes that a new edge bridges, as a factor of the padding.
+    auto* maxGapSpinBox = new QDoubleSpinBox();
+    maxGapSpinBox->setRange(0, 100);
+    maxGapSpinBox->setDecimals(1);
+    maxGapSpinBox->setSingleStep(0.5);
+    maxGapSpinBox->setValue(m_maxGapFactor);
+    vLayout->addWidget(maxGapSpinBox);
+
+    connect(maxGapSpinBox, &QDoubleSpinBox::editingFinished, [this, maxGapSpinBox]() {
+        if (maxGapSpinBox->value() == m_maxGapFactor) return;
+        m_maxGapFactor = maxGapSpinBox->value();
         updateKelpPaintings();
     });
 
