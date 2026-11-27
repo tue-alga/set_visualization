@@ -59,6 +59,10 @@ private:
     bool m_scaleNonOverlapping = true;
     double m_nonOverlapFactor = 1.05;
     bool m_wideEdges = true;
+    // Whether edges with bends can also get wide bands.
+    bool m_wideBentEdges = false;
+    // Whether the kelp painting adds a set to an edge between two of its nodes where its band would be wide.
+    bool m_freeWideSets = true;
     bool m_diagonalEnds = true;
     bool m_fillGaps = true;
     // Whether to add support edges that let gaps in set shapes be filled (addGapClosingEdges), and the largest gap
@@ -260,7 +264,7 @@ private:
         // A new support: the edges added to the previous one are gone with it.
         m_gapEdges = GapEdges();
         if (m_closeGaps) m_gapEdges = addGapClosingEdges(*support, m_padding, m_maxGapFactor * m_padding);
-        auto supportP = std::make_shared<SetSystemGraphKelpPainting<Set_system>>(support, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps);
+        auto supportP = std::make_shared<SetSystemGraphKelpPainting<Set_system>>(support, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps, m_wideBentEdges, m_freeWideSets);
         m_kelpPainting = supportP;
         m_kelpPaintingName = name + ": Final support";
         m_renderer->addPainting(supportP, m_kelpPaintingName);

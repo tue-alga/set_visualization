@@ -18,6 +18,10 @@ private:
     double m_smoothing;
     // Whether edges are drawn as bands as wide as the rings they connect, where that covers no other ring.
     bool m_wideEdges;
+    // Whether edges with bends (not straight) can also get wide bands.
+    bool m_wideBentEdges;
+    // Whether an edge also gets the sets with rings at both its ends whose band on it would be wide.
+    bool m_freeWideSets;
     // Where straight edge ends would miss the rings of their sets: true ends them diagonally at the node center,
     // false gives them a jog (see Jog).
     bool m_diagonalEnds;
@@ -323,8 +327,8 @@ private:
     }
 
 public:
-    SetSystemGraphKelpPainting(std::shared_ptr<SetSystemGraph<Set_system>> ssg, std::vector<Color> colors, double padding, double smoothing, bool wideEdges = true, bool diagonalEnds = false, bool fillGaps = false) :
-        m_colors(std::move(colors)), m_padding(padding), m_smoothing(smoothing), m_wideEdges(wideEdges), m_diagonalEnds(diagonalEnds), m_fillGaps(fillGaps), m_ssg(ssg) {
+    SetSystemGraphKelpPainting(std::shared_ptr<SetSystemGraph<Set_system>> ssg, std::vector<Color> colors, double padding, double smoothing, bool wideEdges = true, bool diagonalEnds = false, bool fillGaps = false, bool wideBentEdges = false, bool freeWideSets = false) :
+        m_colors(std::move(colors)), m_padding(padding), m_smoothing(smoothing), m_wideEdges(wideEdges), m_wideBentEdges(wideBentEdges), m_freeWideSets(freeWideSets), m_diagonalEnds(diagonalEnds), m_fillGaps(fillGaps), m_ssg(ssg) {
         // Put each zone's set names in the corner of its node that the edge bands cover least. This changes the
         // rings (and where the element sits in its node), so it comes before anything else.
         chooseLabelCorners(*m_ssg, m_padding, m_wideEdges);
@@ -341,29 +345,31 @@ public:
 
         std::vector<std::vector<CSPolygonSet>> setShapes(m_setShapes.size());
 
-        int i = 0;
-        for (const auto& edge : m_G.edges) {
-            auto sets = m_ssg->edgeToSets(edge);
+        // The bands of the given sets on edge e with the given polyline, and which of them are wide.
+        auto edgeBands = [&](ogdf::edge edge, const Polyline<Inexact>& polyline, const std::vector<Set_handle>& sets) {
             auto u = edge->source();
             auto v = edge->target();
-            std::vector<bool> wide;
-            for (const auto& sh : sets) {
-                wide.push_back(m_wideEdges && !coversEarlierRing(u, sh, sets) && !coversEarlierRing(v, sh, sets));
-            }
 
             // An edge without bends (from a non-orthogonal layout) runs between the node centers; its wide bands are
             // hulls between the rings' exit sides.
-            bool centerToCenter = polylines[i].num_vertices() == 2;
+            bool centerToCenter = polyline.num_vertices() == 2;
             // An orthogonal edge whose bends all lie on one horizontal or vertical line is straight. It can attach
             // far from the node centers, so its wide bands are axis-parallel rectangles spanning the overlap of the
             // two rings across the edge (see axisBand) instead of hulls.
-            auto simplified = withoutCollinearVertices(polylines[i]);
+            auto simplified = withoutCollinearVertices(polyline);
             std::optional<bool> axisHorizontal;
             if (!centerToCenter && simplified.num_vertices() == 2) {
                 auto s = simplified.vertex(0);
                 auto t = simplified.vertex(1);
                 if (s.y() == t.y()) axisHorizontal = true;
                 else if (s.x() == t.x()) axisHorizontal = false;
+            }
+
+            // Edges with bends only get wide bands with m_wideBentEdges.
+            bool mayBeWide = m_wideEdges && (m_wideBentEdges || centerToCenter || axisHorizontal.has_value());
+            std::vector<bool> wide;
+            for (const auto& sh : sets) {
+                wide.push_back(mayBeWide && !coversEarlierRing(u, sh, sets) && !coversEarlierRing(v, sh, sets));
             }
 
             // Wide bands go from the innermost set (highest index) outwards, so each band can contain the previous one.
@@ -389,13 +395,13 @@ public:
                 for (size_t k = 0; k < sets.size(); ++k) {
                     auto ru = ringRect(u, sets[k]);
                     auto rv = ringRect(v, sets[k]);
-                    halfWidths.push_back(wide[k] ? wideBandWidth(polylines[i], ru, rv) / 2 : currentPadding);
+                    halfWidths.push_back(wide[k] ? wideBandWidth(polyline, ru, rv) / 2 : currentPadding);
                     axisBands.push_back(wide[k] && axisHorizontal ? axisBand(ru, rv, *axisHorizontal, m_padding) : std::nullopt);
                     bool followsPolyline = !wide[k] || (!centerToCenter && !axisBands.back());
                     jogHalfWidths.push_back(followsPolyline ? halfWidths.back() : 0.0);
                     currentPadding -= m_padding;
                 }
-                auto pl = joggedPolyline(polylines[i], u, v, sets, jogHalfWidths);
+                auto pl = joggedPolyline(polyline, u, v, sets, jogHalfWidths);
 
                 std::vector<Point<Inexact>> innerHull;
                 for (size_t k : inwardFirst) {
@@ -424,9 +430,43 @@ public:
                 }
                 if (!changed) break;
             }
+            return std::make_pair(std::move(bands), std::move(wide));
+        };
 
-            for (size_t k = 0; k < sets.size(); ++k) {
-                setShapes[sets[k].index].push_back(std::move(bands[k]));
+        int i = 0;
+        for (const auto& edge : m_G.edges) {
+            auto sets = m_ssg->edgeToSets(edge);
+            auto u = edge->source();
+            auto v = edge->target();
+
+            // With m_freeWideSets, the edge also gets each set with rings at both u and v whose band on the edge
+            // would be wide. Sets whose band is thin are dropped and the bands computed again, as dropping a set
+            // can change which bands are wide.
+            std::vector<Set_handle> extra;
+            if (m_freeWideSets && m_wideEdges) {
+                auto atV = setsAt(v);
+                for (const auto& sh : setsAt(u)) {
+                    if (std::find(sets.begin(), sets.end(), sh) != sets.end()) continue;
+                    if (std::find(atV.begin(), atV.end(), sh) == atV.end()) continue;
+                    extra.push_back(sh);
+                }
+            }
+            while (true) {
+                auto all = sets;
+                all.insert(all.end(), extra.begin(), extra.end());
+                std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.index < b.index; });
+                auto [bands, wide] = edgeBands(edge, polylines[i], all);
+                std::vector<Set_handle> keep;
+                for (size_t k = 0; k < all.size(); ++k) {
+                    if (wide[k] && std::find(extra.begin(), extra.end(), all[k]) != extra.end()) keep.push_back(all[k]);
+                }
+                if (keep.size() == extra.size()) {
+                    for (size_t k = 0; k < all.size(); ++k) {
+                        setShapes[all[k].index].push_back(std::move(bands[k]));
+                    }
+                    break;
+                }
+                extra = std::move(keep);
             }
             ++i;
         }

@@ -145,7 +145,7 @@ void Frontend::updateKelpPaintings() {
                 SetSystemGraphKelpPainting<
                     typename std::remove_reference_t<decltype(*sup)>::Set_System
                 >
-            >(sup, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps);
+            >(sup, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps, m_wideBentEdges, m_freeWideSets);
         m_kelpPainting = kelpPainting;
         // GeometryWidget cannot remove a single painting, so clear it and add the other paintings again.
         m_renderer->clear();
@@ -363,6 +363,24 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
 
     connect(wideEdgesCheckBox, &QCheckBox::stateChanged, [this, wideEdgesCheckBox]() {
         m_wideEdges = wideEdgesCheckBox->isChecked();
+        updateKelpPaintings();
+    });
+
+    auto* wideBentEdgesCheckBox = new QCheckBox("Also widen edges with bends");
+    wideBentEdgesCheckBox->setChecked(m_wideBentEdges);
+    vLayout->addWidget(wideBentEdgesCheckBox);
+
+    connect(wideBentEdgesCheckBox, &QCheckBox::stateChanged, [this, wideBentEdgesCheckBox]() {
+        m_wideBentEdges = wideBentEdgesCheckBox->isChecked();
+        updateKelpPaintings();
+    });
+
+    auto* freeWideSetsCheckBox = new QCheckBox("Add sets to edges where their band would be wide");
+    freeWideSetsCheckBox->setChecked(m_freeWideSets);
+    vLayout->addWidget(freeWideSetsCheckBox);
+
+    connect(freeWideSetsCheckBox, &QCheckBox::stateChanged, [this, freeWideSetsCheckBox]() {
+        m_freeWideSets = freeWideSetsCheckBox->isChecked();
         updateKelpPaintings();
     });
 
