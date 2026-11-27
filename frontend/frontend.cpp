@@ -26,7 +26,17 @@ using namespace cartocrow;
 using namespace cartocrow::set_visualization;
 
 void Frontend::updateZoneSetSystem() {
-    auto zs = m_ss.zones();
+    // A set name element is put in a zone of its own, also when other elements have exactly its set: set names are
+    // only attached to zones by attachSetLabelsToZones.
+    std::vector<std::vector<SS::Element_handle>> zs;
+    for (const auto& z : m_ss.zones()) {
+        std::vector<SS::Element_handle> others;
+        for (const auto& eh : z) {
+            if (eh->containsSetLabel()) zs.push_back({eh});
+            else others.push_back(eh);
+        }
+        if (!others.empty()) zs.push_back(others);
+    }
 
     m_ss_zone.clear();
     for (auto set : m_ss.sets()) {
