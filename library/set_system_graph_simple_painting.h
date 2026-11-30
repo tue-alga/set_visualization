@@ -3,7 +3,6 @@
 #include "set_system_graph.h"
 
 #include <cartocrow/renderer/geometry_painting.h>
-#include <cartocrow/renderer/geometry_widget.h>
 
 namespace cartocrow::set_visualization {
 // An edge of a support as drawn: its polyline and the indices of its sets (ascending).
@@ -107,22 +106,13 @@ public:
 
         renderer.setMode(GeometryRenderer::stroke);
         if (m_edges) {
-            // One line per set, side by side, ordered by set index. On screen the lines are a fixed number of pixels
-            // wide at every zoom level, so the offsets between them follow the zoom; other renderers (export) get
-            // lines half a padding wide.
-            // (setStroke's absoluteWidth = true means a width in drawing coordinates, false one in screen pixels.)
+            // One line per set, side by side, ordered by set index, each half a padding wide in drawing coordinates
+            // (absoluteWidth = true), so that the screen and exports look the same.
             double width = m_padding / 2;
-            double strokeWidth = width;
-            bool absolute = true;
-            if (auto* widget = dynamic_cast<GeometryWidget*>(&renderer)) {
-                strokeWidth = 3;
-                width = strokeWidth / widget->zoomFactor();
-                absolute = false;
-            }
             for (const auto& d : *m_edges) {
                 for (size_t j = 0; j < d.sets.size(); ++j) {
                     double offset = (static_cast<double>(j) - (static_cast<double>(d.sets.size()) - 1) / 2) * width;
-                    renderer.setStroke(m_colors[d.sets[j] % m_colors.size()], strokeWidth, absolute);
+                    renderer.setStroke(m_colors[d.sets[j] % m_colors.size()], width, true);
                     renderer.draw(offsetPolyline(d.polyline, offset));
                 }
             }
@@ -147,6 +137,13 @@ public:
             auto handle = *m_ssg->m_setSystemHandles[node];
             if (auto* ehP = std::get_if<typename Set_system::Element_handle>(&handle)) {
                 auto& eh = *ehP;
+                // The kelp painting chooses the corner of a zone's set names for its rings; this drawing has no
+                // rings, so the names always go at the top left. The corner is restored after drawing.
+                std::optional<LabelCorner> kelpCorner;
+                if constexpr (requires { eh->labelCorner; }) {
+                    kelpCorner = eh->labelCorner;
+                    eh->labelCorner = LabelCorner::TopLeft;
+                }
                 auto elmntPoint = getPoint(node, GA) + elementOffset(ss, eh, m_padding);
 
                 renderer.setMode(GeometryRenderer::fill);
@@ -157,6 +154,29 @@ public:
                 renderer.setStroke(Color(0, 0, 0), 2.0, true);
                 renderer.setFill(Color(0, 0, 0));
                 eh->draw(renderer, elmntPoint);
+
+                // The names of other sets attached to a zone (drawn in their rings in the kelp painting), stacked
+                // above the title, the innermost set nearest, on the same dark background.
+                if constexpr (requires { eh->ringLabels; }) {
+                    std::vector<std::pair<size_t, const SetLabelObject*>> labels;
+                    for (const auto& [set, label] : eh->ringLabels) {
+                        for (const auto& sh : ss.setHandles()) {
+                            if (sh.ptr == set) labels.emplace_back(sh.index, label.get());
+                        }
+                    }
+                    std::sort(labels.begin(), labels.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+                    auto r = eh->rectangle(elmntPoint);
+                    double y = r.ymax();
+                    for (const auto& [index, label] : labels) {
+                        Rectangle<Inexact> box(r.xmin(), y, r.xmin() + label->width(), y + label->height());
+                        renderer.setMode(GeometryRenderer::fill);
+                        renderer.setFill(Color(110, 110, 110));
+                        renderer.draw(box);
+                        label->draw(renderer, {r.xmin(), y});
+                        y += label->height();
+                    }
+                    eh->labelCorner = *kelpCorner;
+                }
 
             } else if (auto* shP = std::get_if<typename Set_system::Set_handle>(&handle)) {
                 auto& sh = *shP;
