@@ -83,7 +83,10 @@ private:
     LayoutSizeCriterion m_layoutSizeCriterion = LayoutSizeCriterion::MaxDimension;
 
     // How the support graph is computed: the union of a minimum spanning tree per set, or MSTIteration.
-    enum class SupportAlgorithm { UnionOfSpanningTrees, MSTIteration };
+    // How the support is computed: the union of a minimum spanning tree per set, MSTIteration with Euclidean
+    // weights, or MSTIteration with weights from the number of shared sets (sharedSetWeights), which does not use
+    // the first layout. A support recomputed after its layout always uses Euclidean weights.
+    enum class SupportAlgorithm { UnionOfSpanningTrees, MSTIteration, MSTIterationSharedSets };
     SupportAlgorithm m_supportAlgorithm = SupportAlgorithm::MSTIteration;
 
 
@@ -171,9 +174,13 @@ private:
             return a.size < b.size || (a.size == b.size && a.run < b.run);
         };
 
-        auto computeSupport = [this](SetSystemGraph<Set_system>& g) {
-            return m_supportAlgorithm == SupportAlgorithm::MSTIteration ? mstIterationSupport(g)
-                                                                        : mstApproximateSupport(g);
+        // With geometric, shared-set weights are replaced by Euclidean ones.
+        auto computeSupport = [this](SetSystemGraph<Set_system>& g, bool geometric) {
+            switch (m_supportAlgorithm) {
+            case SupportAlgorithm::UnionOfSpanningTrees: return mstApproximateSupport(g);
+            case SupportAlgorithm::MSTIteration: return mstIterationSupport(g);
+            default: return mstIterationSupport(g, !geometric);
+            }
         };
 
         // One run. It only reads shared state, so runs can execute on several threads at once.
@@ -186,7 +193,7 @@ private:
             layoutInitial(result.ssg->m_GA, seed);
             if (m_scaleNonOverlapping) scaleNonOverlapping(result.ssg->m_GA, m_nonOverlapFactor);
 
-            result.support = computeSupport(*result.ssg);
+            result.support = computeSupport(*result.ssg, false);
             result.supportInitialGA = std::make_shared<ogdf::GraphAttributes>();
             *result.supportInitialGA = result.support->m_GA;
             result.supportInitialEdges = supportEdgeDrawings(*result.support, *result.supportInitialGA);
@@ -212,7 +219,7 @@ private:
                     // can be drawn there without moving the nodes.
                     result.laidOutSupport = result.support;
                     auto candidates = repositionedCandidates(*result.support, *result.ssg, m_supportIsOrthogonal, m_padding);
-                    result.support = computeSupport(*candidates);
+                    result.support = computeSupport(*candidates, true);
                 }
             }
             result.size = layoutSize(result.support->m_GA, m_layoutSizeCriterion);

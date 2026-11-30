@@ -109,14 +109,43 @@ mstApproximateSupport(SetSystemGraph<Set_system>& ssg) {
     return sup;
 }
 
+// Edge weights of a set graph from the hypergraph alone: 1 / the number of sets the edge's ends share, so that
+// ends with more sets in common are preferred.
+template <class Set_system>
+ogdf::EdgeArray<double> sharedSetWeights(const Set_system& ss, const SetGraph<Set_system>& setGraph) {
+    using Set_handle = typename Set_system::Set_handle;
+    using Element_handle = typename Set_system::Element_handle;
+    auto setsOf = [&](ogdf::node x) {
+        auto h = *setGraph.m_setSystemHandles[x];
+        if (auto* ehP = std::get_if<Element_handle>(&h)) {
+            const auto& sets = ss.setsOf(*ehP);
+            return std::vector<Set_handle>(sets.begin(), sets.end());
+        }
+        return std::vector<Set_handle>{std::get<Set_handle>(h)};
+    };
+    ogdf::EdgeArray<double> weights(setGraph.m_G);
+    for (ogdf::edge e : setGraph.m_G.edges) {
+        auto a = setsOf(e->source());
+        auto b = setsOf(e->target());
+        int shared = 0;
+        for (const auto& sh : a) {
+            if (std::find(b.begin(), b.end(), sh) != b.end()) ++shared;
+        }
+        weights[e] = 1.0 / std::max(shared, 1);
+    }
+    return weights;
+}
+
 // MSTIteration from Castermans et al., "Short Plane Supports for Spatial Hypergraphs" (JGAA 2019), Algorithm 1.
 // The spanning trees of the sets are recomputed along the computation sequence <s_1, ..., s_k> repeated k times
 // (k sets), as in the paper's experiments. Each time a set's tree is recomputed, its previous tree is first taken
 // out of the support, and edges that the other sets' trees put in the support have weight 0, so that sets share
 // edges where they can. The support is the union of the final trees.
+// The weights are the edges' Euclidean lengths, or with useSharedSetWeights, sharedSetWeights, which do not depend
+// on the layout.
 template <class Set_system>
 std::shared_ptr<SetSystemGraphSupport<Set_system>>
-mstIterationSupport(SetSystemGraph<Set_system>& ssg) {
+mstIterationSupport(SetSystemGraph<Set_system>& ssg, bool useSharedSetWeights = false) {
     using namespace ogdf;
 
     auto sup = emptySupport(ssg);
@@ -131,7 +160,8 @@ mstIterationSupport(SetSystemGraph<Set_system>& ssg) {
     std::vector<std::unique_ptr<EdgeArray<NodePair>>> pairs;
     for (const auto& sh : setHandles) {
         auto setGraph = ssg.getSetGraph(sh);
-        weights.push_back(std::make_unique<EdgeArray<double>>(euclideanWeights(*setGraph)));
+        weights.push_back(std::make_unique<EdgeArray<double>>(
+            useSharedSetWeights ? sharedSetWeights(ssg.m_ss, *setGraph) : euclideanWeights(*setGraph)));
         trees.push_back(std::make_unique<EdgeArray<bool>>(setGraph->m_G, false));
         auto edgePairs = std::make_unique<EdgeArray<NodePair>>(setGraph->m_G);
         for (edge e : setGraph->m_G.edges) {

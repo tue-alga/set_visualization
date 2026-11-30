@@ -276,11 +276,12 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
     auto* supportAlgorithmCB = new QComboBox();
     supportAlgorithmCB->addItem("Union of spanning trees");
     supportAlgorithmCB->addItem("MSTIteration");
-    supportAlgorithmCB->setCurrentIndex(m_supportAlgorithm == SupportAlgorithm::MSTIteration ? 1 : 0);
+    supportAlgorithmCB->addItem("MSTIteration on shared sets");
+    supportAlgorithmCB->setCurrentIndex(static_cast<int>(m_supportAlgorithm));
     vLayout->addWidget(supportAlgorithmCB);
 
     connect(supportAlgorithmCB, QOverload<int>::of(&QComboBox::currentIndexChanged), [this](int index) {
-        m_supportAlgorithm = index == 1 ? SupportAlgorithm::MSTIteration : SupportAlgorithm::UnionOfSpanningTrees;
+        m_supportAlgorithm = static_cast<SupportAlgorithm>(index);
         update();
     });
 
