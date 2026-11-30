@@ -179,6 +179,84 @@ mstIterationSupport(SetSystemGraph<Set_system>& ssg) {
     }
     return sup;
 }
+
+// Candidate edges for recomputing a support after its layout: a graph with the nodes of the laid-out support sup at
+// their positions there, and those edges of the original graph ssg that can be drawn without moving the nodes.
+// If orthogonal, an edge is either an edge of sup, with its route, or a new straight horizontal or vertical edge
+// between two nodes whose boxes overlap by at least minOverlap across the edge, with no other node box in between;
+// it gets two bends on the node boundaries, in the middle of the overlap. Otherwise every edge of ssg is a
+// candidate, straight between the node centres. The edges of sup are always candidates, so every set stays
+// connected. A support algorithm run on the result gives the recomputed support.
+template <class Set_system>
+std::shared_ptr<SetSystemGraphSupport<Set_system>>
+repositionedCandidates(SetSystemGraphSupport<Set_system>& sup, SetSystemGraph<Set_system>& ssg, bool orthogonal,
+                       double minOverlap) {
+    using namespace ogdf;
+
+    auto cand = emptySupport(sup);
+    auto& GA = cand->m_GA;
+    auto boxOf = [&](node x) {
+        return Rectangle<Inexact>(GA.x(x) - GA.width(x) / 2, GA.y(x) - GA.height(x) / 2,
+                                  GA.x(x) + GA.width(x) / 2, GA.y(x) + GA.height(x) / 2);
+    };
+
+    for (edge e : ssg.m_G.edges) {
+        auto hs = *ssg.m_setSystemHandles[e->source()];
+        auto ht = *ssg.m_setSystemHandles[e->target()];
+        node u = cand->handleToNode(hs);
+        node v = cand->handleToNode(ht);
+        if (edgeExists(u, v) != nullptr) continue;
+        edge existing = edgeExists(sup.handleToNode(hs), sup.handleToNode(ht));
+
+        if (!orthogonal) {
+            cand->m_G.newEdge(u, v);
+            continue;
+        }
+        if (existing != nullptr) {
+            // The route as laid out, oriented from u to v.
+            DPolyline bends = sup.m_GA.bends(existing);
+            if (existing->source() != sup.handleToNode(hs)) bends.reverse();
+            edge ne = cand->m_G.newEdge(u, v);
+            GA.bends(ne) = bends;
+            continue;
+        }
+
+        auto bu = boxOf(u);
+        auto bv = boxOf(v);
+        for (int horizontal = 0; horizontal < 2; ++horizontal) {
+            double acrossLo = horizontal ? std::max(bu.ymin(), bv.ymin()) : std::max(bu.xmin(), bv.xmin());
+            double acrossHi = horizontal ? std::min(bu.ymax(), bv.ymax()) : std::min(bu.xmax(), bv.xmax());
+            if (acrossHi - acrossLo < minOverlap) continue;
+            bool uFirst = horizontal ? bu.xmax() <= bv.xmin() : bu.ymax() <= bv.ymin();
+            const auto& first = uFirst ? bu : bv;
+            const auto& second = uFirst ? bv : bu;
+            double lo = horizontal ? first.xmax() : first.ymax();
+            double hi = horizontal ? second.xmin() : second.ymin();
+            if (hi <= lo) continue;
+            Rectangle<Inexact> corridor = horizontal ? Rectangle<Inexact>(lo, acrossLo, hi, acrossHi)
+                                                     : Rectangle<Inexact>(acrossLo, lo, acrossHi, hi);
+            bool blocked = false;
+            for (node x : cand->m_G.nodes) {
+                if (x == u || x == v) continue;
+                auto bx = boxOf(x);
+                if (bx.xmin() < corridor.xmax() && bx.xmax() > corridor.xmin() && bx.ymin() < corridor.ymax() &&
+                    bx.ymax() > corridor.ymin()) {
+                    blocked = true;
+                }
+            }
+            if (blocked) continue;
+            double mid = (acrossLo + acrossHi) / 2;
+            DPoint pFirst = horizontal ? DPoint(lo, mid) : DPoint(mid, lo);
+            DPoint pSecond = horizontal ? DPoint(hi, mid) : DPoint(mid, hi);
+            edge ne = cand->m_G.newEdge(u, v);
+            GA.bends(ne).pushBack(uFirst ? pFirst : pSecond);
+            GA.bends(ne).pushBack(uFirst ? pSecond : pFirst);
+            break;
+        }
+    }
+    return cand;
+}
+
 // Edges added to a support to close gaps (see addGapClosingEdges), so that they can be taken out again.
 struct GapEdges {
     // Edges that were new in the support.

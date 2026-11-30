@@ -139,20 +139,39 @@ void Frontend::updateKelpPaintings() {
         // The gap-closing edges depend on the drawn geometry and the settings, so they are recomputed.
         removeGapClosingEdges(*sup, m_gapEdges);
         sup->m_GA = copy;
+        using Set_system = typename std::remove_reference_t<decltype(*sup)>::Set_System;
+        using SimplePainting = SetSystemGraphSimplePainting<Set_system>;
+
+        // The support as laid out, then after each post-processing step that changes it.
+        std::vector<std::pair<std::shared_ptr<GeometryPainting>, std::string>> paintings;
+        paintings.emplace_back(std::make_shared<SimplePainting>(sup, m_padding, m_supportEdgeSpace, nullptr,
+                                                                supportEdgeDrawings(*sup, sup->m_GA), colors),
+                               m_supportRecomputed ? "3'. Recomputed support" : "3. Support layout");
         if (m_closeGaps) m_gapEdges = addGapClosingEdges(*sup, m_padding, m_maxGapFactor * m_padding);
-        auto kelpPainting =
-            std::make_shared<
-                SetSystemGraphKelpPainting<
-                    typename std::remove_reference_t<decltype(*sup)>::Set_System
-                >
-            >(sup, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps, m_wideBentEdges, m_freeWideSets);
+        if (!m_gapEdges.added.empty() || !m_gapEdges.extended.empty()) {
+            paintings.emplace_back(std::make_shared<SimplePainting>(sup, m_padding, m_supportEdgeSpace, nullptr,
+                                                                    supportEdgeDrawings(*sup, sup->m_GA), colors),
+                                   "3a. Gap-closing edges");
+        }
+        auto kelpPainting = std::make_shared<SetSystemGraphKelpPainting<Set_system>>(
+            sup, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps, m_wideBentEdges, m_freeWideSets);
         m_kelpPainting = kelpPainting;
+        if (kelpPainting->addedAnySets()) {
+            auto added = [&](ogdf::edge e) { return kelpPainting->addedSets(e); };
+            paintings.emplace_back(std::make_shared<SimplePainting>(sup, m_padding, m_supportEdgeSpace, nullptr,
+                                                                    supportEdgeDrawings(*sup, sup->m_GA, added), colors),
+                                   "3b. Sets on wide edges");
+        }
+        paintings.emplace_back(kelpPainting, "4. Kelp");
+
         // GeometryWidget cannot remove a single painting, so clear it and add the other paintings again.
         m_renderer->clear();
         for (const auto& [painting, paintingName] : m_otherPaintings) {
             m_renderer->addPainting(painting, paintingName);
         }
-        m_renderer->addPainting(kelpPainting, m_kelpPaintingName);
+        for (const auto& [painting, paintingName] : paintings) {
+            m_renderer->addPainting(painting, paintingName);
+        }
         m_renderer->repaint();
         }, m_setSystemGraphSupport);
 }
@@ -271,6 +290,22 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
 
     connect(m_layoutSupport, &QCheckBox::stateChanged, [this]() {
         update();
+    });
+
+    // Only used when the support is laid out.
+    auto* recomputeSupportCheckBox = new QCheckBox("Recompute support after its layout");
+    recomputeSupportCheckBox->setChecked(m_recomputeSupport);
+    recomputeSupportCheckBox->setEnabled(m_layoutSupport->isChecked());
+    vLayout->addWidget(recomputeSupportCheckBox);
+
+    connect(recomputeSupportCheckBox, &QCheckBox::stateChanged, [this, recomputeSupportCheckBox]() {
+        m_recomputeSupport = recomputeSupportCheckBox->isChecked();
+        update();
+    });
+    connect(m_layoutSupport, &QCheckBox::toggled, recomputeSupportCheckBox, &QCheckBox::setEnabled);
+    // Changing the layout sets the layout support checkbox with its signals blocked.
+    connect(m_layoutCB, &QComboBox::currentTextChanged, recomputeSupportCheckBox, [this, recomputeSupportCheckBox]() {
+        recomputeSupportCheckBox->setEnabled(m_layoutSupport->isChecked());
     });
 
     auto* scaleNonOverlappingCheckBox = new QCheckBox("Scale layouts to remove node overlaps, times:");
@@ -444,6 +479,7 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
         m_seed = seedSpinBox->value();
         update();
     });
+
 
     update();
 }

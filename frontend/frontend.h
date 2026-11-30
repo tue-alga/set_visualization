@@ -114,10 +114,16 @@ private:
 
 
     KelpPainting m_kelpPainting;
-    std::string m_kelpPaintingName;
-    // Paintings other than the kelp painting, re-added when the kelp painting is recomputed.
+    // Paintings of the graph layout and the support, which do not depend on the kelp settings; re-added when
+    // updateKelpPaintings recomputes the others.
     std::vector<std::pair<std::shared_ptr<GeometryPainting>, std::string>> m_otherPaintings;
     ogdf::GraphAttributes m_supportGA;
+    // Space the support's orthogonal layout keeps free around each edge (0 if none).
+    double m_supportEdgeSpace = 0;
+    // Whether the support is computed again after its layout, on the new node positions (see
+    // repositionedCandidates), and whether the current support was.
+    bool m_recomputeSupport = false;
+    bool m_supportRecomputed = false;
     SSG m_setSystemGraph;
     SSGS m_setSystemGraphSupport;
 
@@ -151,6 +157,11 @@ private:
             double size = std::numeric_limits<double>::infinity();
             std::shared_ptr<SetSystemGraph<Set_system>> ssg;
             std::shared_ptr<SetSystemGraphSupport<Set_system>> support;
+            // The support's positions before its own layout (those of the first layout), and its edges there.
+            std::shared_ptr<ogdf::GraphAttributes> supportInitialGA;
+            std::vector<SupportEdgeDrawing> supportInitialEdges;
+            // With m_recomputeSupport: the laid-out support before it was recomputed.
+            std::shared_ptr<SetSystemGraphSupport<Set_system>> laidOutSupport;
             // Space the orthogonal layout keeps free around each edge, after scaling (0 if none).
             double edgeSpace = 0;
         };
@@ -158,6 +169,11 @@ private:
             if (!a.support) return false;
             if (!b.support) return true;
             return a.size < b.size || (a.size == b.size && a.run < b.run);
+        };
+
+        auto computeSupport = [this](SetSystemGraph<Set_system>& g) {
+            return m_supportAlgorithm == SupportAlgorithm::MSTIteration ? mstIterationSupport(g)
+                                                                        : mstApproximateSupport(g);
         };
 
         // One run. It only reads shared state, so runs can execute on several threads at once.
@@ -170,8 +186,10 @@ private:
             layoutInitial(result.ssg->m_GA, seed);
             if (m_scaleNonOverlapping) scaleNonOverlapping(result.ssg->m_GA, m_nonOverlapFactor);
 
-            result.support = m_supportAlgorithm == SupportAlgorithm::MSTIteration ? mstIterationSupport(*result.ssg)
-                                                                                  : mstApproximateSupport(*result.ssg);
+            result.support = computeSupport(*result.ssg);
+            result.supportInitialGA = std::make_shared<ogdf::GraphAttributes>();
+            *result.supportInitialGA = result.support->m_GA;
+            result.supportInitialEdges = supportEdgeDrawings(*result.support, *result.supportInitialGA);
             if (doLayoutSupport) {
                 int maxEdgeSets = 1;
                 for (auto e : result.support->m_G.edges) {
@@ -188,6 +206,14 @@ private:
                 double scale = 1;
                 if (m_scaleNonOverlapping) scale = scaleNonOverlapping(result.support->m_GA, m_nonOverlapFactor);
                 if (m_supportIsOrthogonal) result.edgeSpace = orthogonalSeparation(maxEdgeSets) * scale;
+
+                if (m_recomputeSupport) {
+                    // The nodes have new positions, so the support is computed again on them, from the edges that
+                    // can be drawn there without moving the nodes.
+                    result.laidOutSupport = result.support;
+                    auto candidates = repositionedCandidates(*result.support, *result.ssg, m_supportIsOrthogonal, m_padding);
+                    result.support = computeSupport(*candidates);
+                }
             }
             result.size = layoutSize(result.support->m_GA, m_layoutSizeCriterion);
             return result;
@@ -251,23 +277,27 @@ private:
         m_setSystemGraph = ssg;
         auto bbox1 = ssg->bbox();
 
+        // The paintings of the first two steps; updateKelpPaintings adds those of the later steps.
         m_otherPaintings = {
-            {std::make_shared<SetSystemGraphSimplePainting<Set_system>>(ssg, m_padding), name},
-            {std::make_shared<SetSystemGraphSimplePainting<Set_system>>(support, m_padding, supportEdgeSpace), name + ": Support0"},
+            {std::make_shared<SetSystemGraphSimplePainting<Set_system>>(ssg, m_padding), "1. Graph layout"},
+            {std::make_shared<SetSystemGraphSimplePainting<Set_system>>(support, m_padding, 0, best.supportInitialGA,
+                                                                        best.supportInitialEdges, colors), "2. Support"},
         };
-        for (const auto& [painting, paintingName] : m_otherPaintings) {
-            m_renderer->addPainting(painting, paintingName);
+        if (best.laidOutSupport) {
+            auto& laidOut = best.laidOutSupport;
+            m_otherPaintings.emplace_back(
+                std::make_shared<SetSystemGraphSimplePainting<Set_system>>(laidOut, m_padding, supportEdgeSpace, nullptr,
+                                                                           supportEdgeDrawings(*laidOut, laidOut->m_GA), colors),
+                "3. Support layout");
         }
+        m_supportRecomputed = best.laidOutSupport != nullptr;
 
         m_setSystemGraphSupport = support;
         m_supportGA = support->m_GA;
+        m_supportEdgeSpace = supportEdgeSpace;
         // A new support: the edges added to the previous one are gone with it.
         m_gapEdges = GapEdges();
-        if (m_closeGaps) m_gapEdges = addGapClosingEdges(*support, m_padding, m_maxGapFactor * m_padding);
-        auto supportP = std::make_shared<SetSystemGraphKelpPainting<Set_system>>(support, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps, m_wideBentEdges, m_freeWideSets);
-        m_kelpPainting = supportP;
-        m_kelpPaintingName = name + ": Final support";
-        m_renderer->addPainting(supportP, m_kelpPaintingName);
+        updateKelpPaintings();
 
         m_renderer->fitInView(bbox1);
     }

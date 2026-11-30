@@ -7,6 +7,7 @@
 #include <CGAL/convex_hull_2.h>
 
 #include <algorithm>
+#include <map>
 
 namespace cartocrow::set_visualization {
 template<class Set_system>
@@ -28,6 +29,8 @@ private:
     // Whether holes in a set's shape are filled where that covers nothing drawn earlier (see fillEmptyHoles).
     bool m_fillGaps;
     std::shared_ptr<SetSystemGraph<Set_system>> m_ssg;
+    // The sets that m_freeWideSets added to each edge (indices).
+    std::map<ogdf::edge, std::vector<size_t>> m_addedSets;
 
     using Set_handle = typename Set_system::Set_handle;
     using Element_handle = typename Set_system::Element_handle;
@@ -461,6 +464,7 @@ public:
                     if (wide[k] && std::find(extra.begin(), extra.end(), all[k]) != extra.end()) keep.push_back(all[k]);
                 }
                 if (keep.size() == extra.size()) {
+                    for (const auto& sh : extra) m_addedSets[edge].push_back(sh.index);
                     for (size_t k = 0; k < all.size(); ++k) {
                         setShapes[all[k].index].push_back(std::move(bands[k]));
                     }
@@ -546,6 +550,13 @@ public:
         }
         m_setShapes = std::move(filled);
     }
+
+    // The sets added to edge e because their band on it is wide (see m_freeWideSets).
+    std::vector<size_t> addedSets(ogdf::edge e) const {
+        auto it = m_addedSets.find(e);
+        return it == m_addedSets.end() ? std::vector<size_t>{} : it->second;
+    }
+    bool addedAnySets() const { return !m_addedSets.empty(); }
 
     void paint(GeometryRenderer& renderer) const override {
         auto& m_G = m_ssg->m_G;
