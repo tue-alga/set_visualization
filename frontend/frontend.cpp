@@ -285,6 +285,15 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
         update();
     });
 
+    auto* lengthsBetweenBoundariesCheckBox = new QCheckBox("Measure edge lengths between node boundaries");
+    lengthsBetweenBoundariesCheckBox->setChecked(m_lengthsBetweenBoundaries);
+    vLayout->addWidget(lengthsBetweenBoundariesCheckBox);
+
+    connect(lengthsBetweenBoundariesCheckBox, &QCheckBox::stateChanged, [this, lengthsBetweenBoundariesCheckBox]() {
+        m_lengthsBetweenBoundaries = lengthsBetweenBoundariesCheckBox->isChecked();
+        update();
+    });
+
     m_layoutSupport = new QCheckBox("Layout support graph?");
     m_layoutSupport->setChecked(true);
     vLayout->addWidget(m_layoutSupport);

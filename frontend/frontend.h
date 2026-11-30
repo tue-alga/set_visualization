@@ -88,6 +88,9 @@ private:
     // the first layout. A support recomputed after its layout always uses Euclidean weights.
     enum class SupportAlgorithm { UnionOfSpanningTrees, MSTIteration, MSTIterationSharedSets };
     SupportAlgorithm m_supportAlgorithm = SupportAlgorithm::MSTIteration;
+    // Whether Euclidean edge lengths for the support are measured between the node boundaries instead of the
+    // node centres.
+    bool m_lengthsBetweenBoundaries = true;
 
 
     QCheckBox* m_layoutSupport;
@@ -177,9 +180,9 @@ private:
         // With geometric, shared-set weights are replaced by Euclidean ones.
         auto computeSupport = [this](SetSystemGraph<Set_system>& g, bool geometric) {
             switch (m_supportAlgorithm) {
-            case SupportAlgorithm::UnionOfSpanningTrees: return mstApproximateSupport(g);
-            case SupportAlgorithm::MSTIteration: return mstIterationSupport(g);
-            default: return mstIterationSupport(g, !geometric);
+            case SupportAlgorithm::UnionOfSpanningTrees: return mstApproximateSupport(g, m_lengthsBetweenBoundaries);
+            case SupportAlgorithm::MSTIteration: return mstIterationSupport(g, false, m_lengthsBetweenBoundaries);
+            default: return mstIterationSupport(g, !geometric, m_lengthsBetweenBoundaries);
             }
         };
 

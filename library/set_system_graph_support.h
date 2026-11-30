@@ -56,15 +56,58 @@ emptySupport(SetSystemGraph<Set_system>& ssg) {
     return sup;
 }
 
-// Euclidean edge weights of a set graph: the lengths of the edges' polylines.
+// The part [t0, t1] of segment ab (as fractions of its length) that lies in the box, or an empty interval (t0 > t1).
+inline std::pair<double, double> segmentInBox(const Point<Inexact>& a, const Point<Inexact>& b,
+                                              const Rectangle<Inexact>& box) {
+    double t0 = 0, t1 = 1;
+    double d[2] = {b.x() - a.x(), b.y() - a.y()};
+    double p[2] = {a.x(), a.y()};
+    double lo[2] = {box.xmin(), box.ymin()};
+    double hi[2] = {box.xmax(), box.ymax()};
+    for (int k = 0; k < 2; ++k) {
+        if (d[k] == 0) {
+            if (p[k] < lo[k] || p[k] > hi[k]) return {1, 0};
+            continue;
+        }
+        double ta = (lo[k] - p[k]) / d[k];
+        double tb = (hi[k] - p[k]) / d[k];
+        t0 = std::max(t0, std::min(ta, tb));
+        t1 = std::min(t1, std::max(ta, tb));
+    }
+    return {t0, t1};
+}
+
+// Euclidean edge weights of a set graph: the lengths of the edges' polylines (getPolyline, which runs from node
+// centre to node centre). With betweenBoundaries, only the parts outside the boxes of the edge's two nodes count.
 template <class Set_system>
-ogdf::EdgeArray<double> euclideanWeights(const SetGraph<Set_system>& setGraph) {
+ogdf::EdgeArray<double> euclideanWeights(const SetGraph<Set_system>& setGraph, bool betweenBoundaries = false) {
+    const auto& GA = setGraph.m_GA;
+    auto boxOf = [&](ogdf::node x) {
+        return Rectangle<Inexact>(GA.x(x) - GA.width(x) / 2, GA.y(x) - GA.height(x) / 2,
+                                  GA.x(x) + GA.width(x) / 2, GA.y(x) + GA.height(x) / 2);
+    };
     ogdf::EdgeArray<double> weights(setGraph.m_G);
     for (ogdf::edge e : setGraph.m_G.edges) {
+        auto bs = boxOf(e->source());
+        auto bt = boxOf(e->target());
         double len = 0;
-        auto pl = getPolyline(e, setGraph.m_GA);
+        auto pl = getPolyline(e, GA);
         for (int i = 0; i < pl.num_vertices() - 1; ++i) {
-            len += CGAL::sqrt(CGAL::squared_distance(pl.vertex(i), pl.vertex(i + 1)));
+            auto a = pl.vertex(i);
+            auto b = pl.vertex(i + 1);
+            double segment = std::sqrt(CGAL::squared_distance(a, b));
+            if (!betweenBoundaries || segment == 0) {
+                len += segment;
+                continue;
+            }
+            // The fraction of the segment in either box: the measure of the union of two intervals.
+            auto [s0, s1] = segmentInBox(a, b, bs);
+            auto [u0, u1] = segmentInBox(a, b, bt);
+            double inS = std::max(0.0, s1 - s0);
+            double inT = std::max(0.0, u1 - u0);
+            double inBoth = std::max(0.0, std::min(s1, u1) - std::max(s0, u0));
+            if (inS == 0 || inT == 0) inBoth = 0;
+            len += segment * std::max(0.0, 1 - (inS + inT - inBoth));
         }
         weights[e] = len;
     }
@@ -97,11 +140,11 @@ void addTreeToSupport(SetSystemGraphSupport<Set_system>& sup, const SetGraph<Set
 // The union of a Euclidean minimum spanning tree per set.
 template <class Set_system>
 std::shared_ptr<SetSystemGraphSupport<Set_system>>
-mstApproximateSupport(SetSystemGraph<Set_system>& ssg) {
+mstApproximateSupport(SetSystemGraph<Set_system>& ssg, bool betweenBoundaries = false) {
     auto sup = emptySupport(ssg);
     for (auto sh : ssg.m_ss.setHandles()) {
         auto setGraph = ssg.getSetGraph(sh);
-        auto weights = euclideanWeights(*setGraph);
+        auto weights = euclideanWeights(*setGraph, betweenBoundaries);
         ogdf::EdgeArray<bool> isInTree(setGraph->m_G, false);
         ogdf::computeMinST(setGraph->m_G, weights, isInTree);
         addTreeToSupport(*sup, *setGraph, isInTree, sh);
@@ -141,11 +184,12 @@ ogdf::EdgeArray<double> sharedSetWeights(const Set_system& ss, const SetGraph<Se
 // (k sets), as in the paper's experiments. Each time a set's tree is recomputed, its previous tree is first taken
 // out of the support, and edges that the other sets' trees put in the support have weight 0, so that sets share
 // edges where they can. The support is the union of the final trees.
-// The weights are the edges' Euclidean lengths, or with useSharedSetWeights, sharedSetWeights, which do not depend
+// The weights are the edges' Euclidean lengths (between the node boundaries if betweenBoundaries), or with
+// useSharedSetWeights, sharedSetWeights, which do not depend
 // on the layout.
 template <class Set_system>
 std::shared_ptr<SetSystemGraphSupport<Set_system>>
-mstIterationSupport(SetSystemGraph<Set_system>& ssg, bool useSharedSetWeights = false) {
+mstIterationSupport(SetSystemGraph<Set_system>& ssg, bool useSharedSetWeights = false, bool betweenBoundaries = false) {
     using namespace ogdf;
 
     auto sup = emptySupport(ssg);
@@ -161,7 +205,7 @@ mstIterationSupport(SetSystemGraph<Set_system>& ssg, bool useSharedSetWeights = 
     for (const auto& sh : setHandles) {
         auto setGraph = ssg.getSetGraph(sh);
         weights.push_back(std::make_unique<EdgeArray<double>>(
-            useSharedSetWeights ? sharedSetWeights(ssg.m_ss, *setGraph) : euclideanWeights(*setGraph)));
+            useSharedSetWeights ? sharedSetWeights(ssg.m_ss, *setGraph) : euclideanWeights(*setGraph, betweenBoundaries)));
         trees.push_back(std::make_unique<EdgeArray<bool>>(setGraph->m_G, false));
         auto edgePairs = std::make_unique<EdgeArray<NodePair>>(setGraph->m_G);
         for (edge e : setGraph->m_G.edges) {
