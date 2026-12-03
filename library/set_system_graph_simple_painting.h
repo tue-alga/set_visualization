@@ -78,6 +78,12 @@ public:
         m_ssg(ssg), m_padding(padding), m_edgeSpace(edgeSpace), m_GA(std::move(GA)), m_edges(std::move(edges)),
         m_colors(std::move(colors)) {};
 
+    // The background of set set index's name: the set's colour, or dark grey without colours.
+    Color setColor(size_t index) const {
+        if (!m_colors || m_colors->empty()) return Color(110, 110, 110);
+        return (*m_colors)[index % m_colors->size()];
+    }
+
 	 void paint(GeometryRenderer& renderer) const override {
         auto& G = m_ssg->m_G;
         const auto& GA = m_GA ? *m_GA : m_ssg->m_GA;
@@ -86,7 +92,7 @@ public:
 
         using namespace cartocrow;
 
-        // The edges as laid out. They run into the nodes, which are drawn on top of them.
+        // The edges as laid out. They run to the node centres, under the elements.
         std::vector<Polyline<Inexact>> polylines;
         if (m_edges) {
             for (const auto& d : *m_edges) polylines.push_back(d.polyline);
@@ -103,6 +109,16 @@ public:
             for (auto& pl : polylines) {
                 renderer.draw(pl);
             }
+        }
+
+        // The full rectangle of each node, in a faint colour, under the edges.
+        for (const auto& node : G.nodes) {
+            Rectangle<Inexact> box(GA.x(node) - GA.width(node) / 2, GA.y(node) - GA.height(node) / 2,
+                                   GA.x(node) + GA.width(node) / 2, GA.y(node) + GA.height(node) / 2);
+            renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
+            renderer.setFill(Color(240, 242, 246));
+            renderer.setStroke(Color(200, 205, 215), fontScale(), true);
+            renderer.draw(box);
         }
 
         renderer.setMode(GeometryRenderer::stroke);
@@ -124,16 +140,6 @@ public:
             }
         }
 
-        // The full rectangle of each node, in a faint colour, on top of the edges.
-        for (const auto& node : G.nodes) {
-            Rectangle<Inexact> box(GA.x(node) - GA.width(node) / 2, GA.y(node) - GA.height(node) / 2,
-                                   GA.x(node) + GA.width(node) / 2, GA.y(node) + GA.height(node) / 2);
-            renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
-            renderer.setFill(Color(240, 242, 246));
-            renderer.setStroke(Color(200, 205, 215), fontScale(), true);
-            renderer.draw(box);
-        }
-
         for (const auto& node : G.nodes) {
             auto handle = *m_ssg->m_setSystemHandles[node];
             if (auto* ehP = std::get_if<typename Set_system::Element_handle>(&handle)) {
@@ -147,17 +153,20 @@ public:
                 }
                 auto elmntPoint = getPoint(node, GA) + elementOffset(ss, eh, m_padding);
 
-                renderer.setMode(GeometryRenderer::fill);
-                // Set names are drawn in white, so they get a dark background here.
-                renderer.setFill(eh->containsSetLabel() ? Color(110, 110, 110) : Color(255, 255, 255));
-                renderer.draw(eh->rectangle(elmntPoint));
+                // Set names are drawn in white, on their set's colour; other elements get no background.
+                // The title is the name of the element's last (top-most) set.
+                if (eh->containsSetLabel()) {
+                    renderer.setMode(GeometryRenderer::fill);
+                    renderer.setFill(setColor(ss.setsOf(eh).back().index));
+                    renderer.draw(eh->rectangle(elmntPoint));
+                }
                 renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
                 renderer.setStroke(Color(0, 0, 0), 2.0 * fontScale(), true);
                 renderer.setFill(Color(0, 0, 0));
                 eh->draw(renderer, elmntPoint);
 
                 // The names of other sets attached to a zone (drawn in their rings in the kelp painting), stacked
-                // above the title, the innermost set nearest, on the same dark background.
+                // above the title, the innermost set nearest, each on its set's colour.
                 if constexpr (requires { eh->ringLabels; }) {
                     std::vector<std::pair<size_t, const SetLabelObject*>> labels;
                     for (const auto& [set, label] : eh->ringLabels) {
@@ -171,7 +180,7 @@ public:
                     for (const auto& [index, label] : labels) {
                         Rectangle<Inexact> box(r.xmin(), y, r.xmin() + label->width(), y + label->height());
                         renderer.setMode(GeometryRenderer::fill);
-                        renderer.setFill(Color(110, 110, 110));
+                        renderer.setFill(setColor(index));
                         renderer.draw(box);
                         label->draw(renderer, {r.xmin(), y});
                         y += label->height();
