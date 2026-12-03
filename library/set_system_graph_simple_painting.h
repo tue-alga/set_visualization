@@ -118,7 +118,7 @@ public:
             }
         } else {
             for (auto& pl : polylines) {
-                renderer.setStroke(Color(0, 0, 0), 1, true);
+                renderer.setStroke(Color(0, 0, 0), fontScale(), true);
                 renderer.draw(pl);
             }
         }
@@ -129,7 +129,7 @@ public:
                                    GA.x(node) + GA.width(node) / 2, GA.y(node) + GA.height(node) / 2);
             renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
             renderer.setFill(Color(240, 242, 246));
-            renderer.setStroke(Color(200, 205, 215), 1, true);
+            renderer.setStroke(Color(200, 205, 215), fontScale(), true);
             renderer.draw(box);
         }
 
@@ -151,7 +151,7 @@ public:
                 renderer.setFill(eh->containsSetLabel() ? Color(110, 110, 110) : Color(255, 255, 255));
                 renderer.draw(eh->rectangle(elmntPoint));
                 renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
-                renderer.setStroke(Color(0, 0, 0), 2.0, true);
+                renderer.setStroke(Color(0, 0, 0), 2.0 * fontScale(), true);
                 renderer.setFill(Color(0, 0, 0));
                 eh->draw(renderer, elmntPoint);
 
@@ -186,7 +186,7 @@ public:
                 renderer.setFill(Color(255, 255, 255));
                 renderer.draw(sh->rectangle(elmntPoint));
                 renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
-                renderer.setStroke(Color(0, 0, 0), 2.0, true);
+                renderer.setStroke(Color(0, 0, 0), 2.0 * fontScale(), true);
                 renderer.setFill(Color(0, 0, 0));
                 sh->draw(renderer, elmntPoint);
             }

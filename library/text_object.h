@@ -11,6 +11,10 @@ struct FontSpec {
     int pixelSize;
 };
 
+// Factor for the lengths in the drawings (paddings, gaps, line widths), which were chosen for text 14 px high, so
+// that they keep their size relative to the font (TextObject::defaultFont).
+double fontScale();
+
 class TextObject : public DrawableObject {
 public:
     static FontSpec defaultFont;
@@ -68,7 +72,7 @@ public:
 
     void draw(GeometryRenderer& renderer, Point<Inexact> pos) const override {
         renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
-        renderer.setStroke(Color(255, 255, 255), 2.0, true);
+        renderer.setStroke(Color(255, 255, 255), 2.0 * fontScale(), true);
         renderer.setFill(Color(255, 255, 255));
         TextObject::draw(renderer, pos);
     }

@@ -572,7 +572,7 @@ public:
         for (auto setIndex = 0; setIndex < m_setShapes.size(); ++setIndex) {
             renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
 		    renderer.setFill(m_colors[setIndex]);
-		    renderer.setStroke(Color(255, 255, 255), 1, true);
+		    renderer.setStroke(Color(255, 255, 255), fontScale(), true);
             renderer.draw(renderPath(m_setShapes[setIndex]));
         }
 
@@ -580,7 +580,7 @@ public:
             auto elmnt = m_ss.elementHandles()[i];
             auto elmntPoint = points[i] + elementOffset(m_ss, elmnt, m_padding);
             renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
-            renderer.setStroke(Color(255, 255, 255), 2.0, true);
+            renderer.setStroke(Color(255, 255, 255), 2.0 * fontScale(), true);
             renderer.setFill(Color(255, 255, 255));
             m_ss.elements()[i]->draw(renderer, elmntPoint);
         }
@@ -593,7 +593,7 @@ public:
                 auto elmntPoint = getPoint(node, m_GA) + elementOffset(m_ss, eh, m_padding);
 
                 renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
-                renderer.setStroke(Color(0, 0, 0), 2.0, true);
+                renderer.setStroke(Color(0, 0, 0), 2.0 * fontScale(), true);
                 renderer.setFill(Color(0, 0, 0));
                 eh->draw(renderer, elmntPoint);
 
@@ -611,7 +611,7 @@ public:
 
                 auto elmntPoint = getPoint(node, m_GA) + Vector<Inexact>(m_padding, m_padding);
                 renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
-                renderer.setStroke(Color(255, 255, 255), 2.0, true);
+                renderer.setStroke(Color(255, 255, 255), 2.0 * fontScale(), true);
                 renderer.setFill(Color(255, 255, 255));
                 sh->draw(renderer, elmntPoint);
             }

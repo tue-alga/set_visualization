@@ -36,10 +36,10 @@ struct Zone : public DrawableObject {
 	std::vector<Element_handle> elementHandles;
 	SetSystem<Element, Set>* ss;
 
-	double zonePadding = 10.0;
-	double columnPadding = 5.0;
+	double zonePadding = 10.0 * fontScale();
+	double columnPadding = 5.0 * fontScale();
 	// Vertical space between the set name and the card below it.
-	double labelGap = 4.0;
+	double labelGap = 4.0 * fontScale();
 	int numColumns = 1;
 
 	// Set names attached to this zone instead of being elements of their own. The name of the zone's top-most set

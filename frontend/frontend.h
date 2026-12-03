@@ -81,7 +81,7 @@ private:
     // the most sets (maxEdgeSets). A thin band for k sets is 2 (k - 0.5) padding wide, and adjacent bands keep a
     // gap of padding.
     double orthogonalSeparation(int maxEdgeSets) const {
-        return std::max(20.0, 2 * maxEdgeSets * m_padding);
+        return std::max(20.0 * fontScale(), 2 * maxEdgeSets * m_padding);
     }
     LayoutSizeCriterion m_layoutSizeCriterion = LayoutSizeCriterion::MaxDimension;
 

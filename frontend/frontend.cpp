@@ -239,14 +239,22 @@ Frontend::Frontend() {
     seedSpinBox->setMaximum(100);
     vLayout->addWidget(seedSpinBox);
 
+    auto* fontSizeLabel = new QLabel("Font size");
+    vLayout->addWidget(fontSizeLabel);
+    auto* fontSizeSpinBox = new QSpinBox();
+    fontSizeSpinBox->setRange(4, 48);
+    fontSizeSpinBox->setValue(TextObject::defaultFont.pixelSize);
+    vLayout->addWidget(fontSizeSpinBox);
+
     auto paddingSliderLabel = new QLabel("Padding");
     vLayout->addWidget(paddingSliderLabel);
     auto paddingSlider = new DoubleSlider();
     paddingSlider->setOrientation(Qt::Horizontal);
     vLayout->addWidget(paddingSlider);
-    paddingSlider->setMinimum(1);
-    paddingSlider->setMaximum(20);
-    paddingSlider->setValue(10);
+    // Lengths scale with the font size (fontScale), the defaults were chosen for 14 px text.
+    paddingSlider->setMinimum(1 * fontScale());
+    paddingSlider->setMaximum(20 * fontScale());
+    paddingSlider->setValue(10 * fontScale());
     m_padding = paddingSlider->value();
 
     auto smoothingSliderLabel = new QLabel("Smoothing");
@@ -254,9 +262,9 @@ Frontend::Frontend() {
     auto smoothingSlider = new DoubleSlider();
     smoothingSlider->setOrientation(Qt::Horizontal);
     vLayout->addWidget(smoothingSlider);
-    smoothingSlider->setMinimum(1);
-    smoothingSlider->setMaximum(20);
-    smoothingSlider->setValue(10);
+    smoothingSlider->setMinimum(1 * fontScale());
+    smoothingSlider->setMaximum(20 * fontScale());
+    smoothingSlider->setValue(10 * fontScale());
     m_smoothing = smoothingSlider->value();
 
     // Scales the support layout's node positions and edge bends (not the node sizes) before the kelp painting is
@@ -488,6 +496,26 @@ Frontend::Frontend() {
     connect(scalingSlider, &DoubleSlider::valueChanged, [this](double v) {
         m_scale = v;
         updateKelpPaintings();
+    });
+
+    // A new font size scales all lengths in the drawings (see fontScale), including the padding and smoothing.
+    // The text sizes are measured when the text objects are made, so the file is read again.
+    connect(fontSizeSpinBox, &QSpinBox::editingFinished, [this, fontSizeSpinBox, paddingSlider, smoothingSlider]() {
+        if (fontSizeSpinBox->value() == TextObject::defaultFont.pixelSize) return;
+        double oldScale = fontScale();
+        TextObject::defaultFont.pixelSize = fontSizeSpinBox->value();
+        double ratio = fontScale() / oldScale;
+        m_padding *= ratio;
+        m_smoothing *= ratio;
+        for (auto [slider, value] : {std::pair{paddingSlider, m_padding}, std::pair{smoothingSlider, m_smoothing}}) {
+            slider->blockSignals(true);
+            slider->setMinimum(1 * fontScale());
+            slider->setMaximum(20 * fontScale());
+            slider->setValue(value);
+            slider->blockSignals(false);
+        }
+        if (!m_filePath.empty()) m_ssRead = readSetSystemCSV(m_filePath).sortedOnSetSize();
+        update();
     });
 
     connect(seedSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), [this, seedSpinBox]() {

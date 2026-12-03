@@ -6,7 +6,11 @@
 #include <QGuiApplication>
 
 namespace cartocrow::set_visualization {
-FontSpec TextObject::defaultFont{ "Cambria", 14 };
+FontSpec TextObject::defaultFont{ "Cambria", 9 };
+
+double fontScale() {
+    return TextObject::defaultFont.pixelSize / 14.0;
+}
 
 TextObject::TextObject(std::string text, bool bold, FontSpec font)
     : m_text(std::move(text)), m_font(std::move(font)), m_bold(bold)
