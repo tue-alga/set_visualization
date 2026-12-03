@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <filesystem>
 #include <future>
 #include <thread>
 
@@ -41,6 +42,8 @@ private:
     using SS = SetSystem<DrawableObject, TextObject>;
     using SSZ = SetSystem<Zone<DrawableObject, TextObject>, TextObject>;
 
+	// The file the set system is read from; empty until a file is loaded.
+	std::filesystem::path m_filePath;
 	// The set system as read from the file, and the one that is drawn (with set names as elements, if enabled).
 	SS m_ssRead;
 	SS m_ss;

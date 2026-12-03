@@ -81,6 +81,8 @@ void Frontend::attachSetLabelsToZones() {
 
 void Frontend::update() {
     m_renderer->clear();
+    // Nothing is drawn until a file is loaded.
+    if (m_filePath.empty()) return;
 
     auto cur = m_layoutCB->currentText();
 
@@ -133,6 +135,8 @@ void Frontend::update() {
 }
 
 void Frontend::updateKelpPaintings() {
+    // There is no support before a file is loaded.
+    if (m_filePath.empty()) return;
     std::visit([this](auto& sup) {
         auto copy = m_supportGA;
         scaleGraph(copy, m_scale);
@@ -176,7 +180,7 @@ void Frontend::updateKelpPaintings() {
         }, m_setSystemGraphSupport);
 }
 
-Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
+Frontend::Frontend() {
 	setWindowTitle("CartoCrow: Set visualization");
 	m_renderer = new GeometryWidget();
 	m_renderer->setDrawAxes(false);
@@ -198,6 +202,7 @@ Frontend::Frontend() : m_ssRead(readSetSystemCSV("data/magic.csv"))  {
         QString startDir = ".";
         std::filesystem::path filePath = QFileDialog::getOpenFileName(this, tr("Select input file"), startDir, tr("CSV (*.csv)")).toStdString();
         if (filePath == "") return;
+        m_filePath = filePath;
         m_ssRead = readSetSystemCSV(filePath).sortedOnSetSize();
         update();
 
