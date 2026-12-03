@@ -14,6 +14,7 @@
 
 #include <CGAL/approximated_offset_2.h>
 
+#include <limits>
 #include <optional>
 
 namespace cartocrow::set_visualization {
@@ -162,12 +163,25 @@ private:
 		return clmns;
 	}
 public:
+	// Chooses the number of columns (at most one per card element) whose zone is closest to a square; on a tie, the
+	// fewest columns.
 	void determineColumns() {
+		int n = static_cast<int>(cardElements().size());
 		auto copy = *this;
-		copy.numColumns = 2;
-		if (std::max(copy.width() / copy.height(), copy.height() / copy.width()) < std::max(width() / height(), height() / width())) {
-			numColumns = 2;
+		int best = 1;
+		double bestRatio = std::numeric_limits<double>::infinity();
+		for (int k = 1; k <= std::max(n, 1); ++k) {
+			copy.numColumns = k;
+			double w = copy.width();
+			double h = copy.height();
+			if (w <= 0 || h <= 0) continue;
+			double ratio = std::max(w / h, h / w);
+			if (ratio < bestRatio) {
+				bestRatio = ratio;
+				best = k;
+			}
 		}
+		numColumns = best;
 	}
 	bool containsSetLabel() const override {
 		return title() != nullptr;
