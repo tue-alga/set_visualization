@@ -13,7 +13,8 @@ namespace cartocrow::set_visualization {
 template<class Set_system>
 class SetSystemGraphKelpPainting : public GeometryPainting {
 private:
-    std::vector<Color> m_colors;
+    // The colour of each set, by set index; read only when painting, so it can change afterwards.
+    std::shared_ptr<const std::vector<Color>> m_colors;
     std::vector<CSPolygonSet> m_setShapes;
     double m_padding;
     double m_smoothing;
@@ -330,7 +331,7 @@ private:
     }
 
 public:
-    SetSystemGraphKelpPainting(std::shared_ptr<SetSystemGraph<Set_system>> ssg, std::vector<Color> colors, double padding, double smoothing, bool wideEdges = true, bool diagonalEnds = false, bool fillGaps = false, bool wideBentEdges = false, bool freeWideSets = false) :
+    SetSystemGraphKelpPainting(std::shared_ptr<SetSystemGraph<Set_system>> ssg, std::shared_ptr<const std::vector<Color>> colors, double padding, double smoothing, bool wideEdges = true, bool diagonalEnds = false, bool fillGaps = false, bool wideBentEdges = false, bool freeWideSets = false) :
         m_colors(std::move(colors)), m_padding(padding), m_smoothing(smoothing), m_wideEdges(wideEdges), m_wideBentEdges(wideBentEdges), m_freeWideSets(freeWideSets), m_diagonalEnds(diagonalEnds), m_fillGaps(fillGaps), m_ssg(ssg) {
         // Put each zone's set names in the corner of its node that the edge bands cover least. This changes the
         // rings (and where the element sits in its node), so it comes before anything else.
@@ -571,7 +572,7 @@ public:
 
         for (auto setIndex = 0; setIndex < m_setShapes.size(); ++setIndex) {
             renderer.setMode(GeometryRenderer::fill | GeometryRenderer::stroke);
-		    renderer.setFill(m_colors[setIndex]);
+		    renderer.setFill((*m_colors)[setIndex % m_colors->size()]);
 		    renderer.setStroke(Color(255, 255, 255), fontScale(), true);
             renderer.draw(renderPath(m_setShapes[setIndex]));
         }

@@ -22,6 +22,11 @@
 #include <QDoubleSpinBox>
 #include <QLabel>
 #include <QProgressDialog>
+#include <QScrollArea>
+#include <QGridLayout>
+#include <QColorDialog>
+#include <QPixmap>
+#include <QIcon>
 
 using namespace cartocrow;
 using namespace cartocrow::set_visualization;
@@ -150,21 +155,21 @@ void Frontend::updateKelpPaintings() {
         // The support as laid out, then after each post-processing step that changes it.
         std::vector<std::pair<std::shared_ptr<GeometryPainting>, std::string>> paintings;
         paintings.emplace_back(std::make_shared<SimplePainting>(sup, m_padding, m_supportEdgeSpace, nullptr,
-                                                                supportEdgeDrawings(*sup, sup->m_GA), colors),
+                                                                supportEdgeDrawings(*sup, sup->m_GA), m_drawColors),
                                m_supportRecomputed ? "3'. Recomputed support" : "3. Support layout");
         if (m_closeGaps) m_gapEdges = addGapClosingEdges(*sup, m_padding, m_maxGapFactor * m_padding);
         if (!m_gapEdges.added.empty() || !m_gapEdges.extended.empty()) {
             paintings.emplace_back(std::make_shared<SimplePainting>(sup, m_padding, m_supportEdgeSpace, nullptr,
-                                                                    supportEdgeDrawings(*sup, sup->m_GA), colors),
+                                                                    supportEdgeDrawings(*sup, sup->m_GA), m_drawColors),
                                    "3a. Gap-closing edges");
         }
         auto kelpPainting = std::make_shared<SetSystemGraphKelpPainting<Set_system>>(
-            sup, colors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps, m_wideBentEdges, m_freeWideSets);
+            sup, m_drawColors, m_padding, m_smoothing, m_wideEdges, m_diagonalEnds, m_fillGaps, m_wideBentEdges, m_freeWideSets);
         m_kelpPainting = kelpPainting;
         if (kelpPainting->addedAnySets()) {
             auto added = [&](ogdf::edge e) { return kelpPainting->addedSets(e); };
             paintings.emplace_back(std::make_shared<SimplePainting>(sup, m_padding, m_supportEdgeSpace, nullptr,
-                                                                    supportEdgeDrawings(*sup, sup->m_GA, added), colors),
+                                                                    supportEdgeDrawings(*sup, sup->m_GA, added), m_drawColors),
                                    "3b. Sets on wide edges");
         }
         paintings.emplace_back(kelpPainting, "4. Kelp");
@@ -187,6 +192,96 @@ void Frontend::updateKelpPaintings() {
                           std::max(graphBox.ymax(), supportBox.ymax()) + margin);
         m_renderer->repaint();
         }, m_setSystemGraphSupport);
+}
+
+void Frontend::assignDefaultSetColors() {
+    for (const auto& sh : m_ssRead.setHandles()) {
+        const auto& name = sh->text();
+        if (m_setColors.count(name)) continue;
+        // The first palette colour no set has yet; if all are taken, the palette starts over.
+        Color chosen = colors[m_setColors.size() % colors.size()];
+        for (const auto& c : colors) {
+            bool used = false;
+            for (const auto& [other, oc] : m_setColors) {
+                if (oc.r == c.r && oc.g == c.g && oc.b == c.b) used = true;
+            }
+            if (!used) {
+                chosen = c;
+                break;
+            }
+        }
+        m_setColors[name] = chosen;
+    }
+}
+
+void Frontend::refreshDrawColors() {
+    assignDefaultSetColors();
+    std::visit([this](auto& g) {
+        if (!g) return;
+        m_drawColors->clear();
+        for (const auto& sh : g->m_ss.setHandles()) {
+            auto it = m_setColors.find(sh->text());
+            m_drawColors->push_back(it != m_setColors.end() ? it->second : colors[sh.index % colors.size()]);
+        }
+    }, m_setSystemGraph);
+}
+
+void Frontend::rebuildSetColorRows() {
+    auto swatch = [](const Color& c) {
+        QPixmap pixmap(16, 16);
+        pixmap.fill(QColor(c.r, c.g, c.b));
+        return QIcon(pixmap);
+    };
+    auto same = [](const Color& a, const Color& b) { return a.r == b.r && a.g == b.g && a.b == b.b; };
+
+    auto* rows = new QWidget();
+    auto* grid = new QGridLayout(rows);
+    int row = 0;
+    for (const auto& sh : m_ssRead.setHandles()) {
+        std::string name = sh->text();
+        grid->addWidget(new QLabel(QString::fromStdString(name)), row, 0);
+        auto* combo = new QComboBox();
+        grid->addWidget(combo, row, 1);
+
+        // The palette colours, then the set's own colour if it is not in the palette, then "Other...".
+        auto fill = [=, this]() {
+            const auto& current = m_setColors[name];
+            combo->blockSignals(true);
+            combo->clear();
+            int currentIndex = -1;
+            for (size_t i = 0; i < colors.size(); ++i) {
+                combo->addItem(swatch(colors[i]), QString::number(i + 1));
+                if (same(colors[i], current) && currentIndex < 0) currentIndex = static_cast<int>(i);
+            }
+            if (currentIndex < 0) {
+                combo->addItem(swatch(current), "Custom");
+                currentIndex = combo->count() - 1;
+            }
+            combo->addItem("Other...");
+            combo->setCurrentIndex(currentIndex);
+            combo->blockSignals(false);
+        };
+        fill();
+
+        connect(combo, QOverload<int>::of(&QComboBox::activated), [=, this](int index) {
+            Color chosen = m_setColors[name];
+            if (index == combo->count() - 1) {
+                const auto& c = m_setColors[name];
+                QColor picked = QColorDialog::getColor(QColor(c.r, c.g, c.b), this, "Colour of " + QString::fromStdString(name));
+                if (picked.isValid()) chosen = Color(picked.red(), picked.green(), picked.blue());
+            } else if (index < static_cast<int>(colors.size())) {
+                chosen = colors[index];
+            }
+            m_setColors[name] = chosen;
+            fill();
+            refreshDrawColors();
+            m_renderer->repaint();
+        });
+        ++row;
+    }
+    grid->setRowStretch(row, 1);
+    // Replaces (and deletes) the previous list.
+    m_setColorsArea->setWidget(rows);
 }
 
 Frontend::Frontend() {
@@ -236,6 +331,9 @@ Frontend::Frontend() {
         if (filePath == "") return;
         m_filePath = filePath;
         m_ssRead = readSetSystemCSV(filePath).sortedOnSetSize();
+        m_setColors.clear();
+        assignDefaultSetColors();
+        rebuildSetColorRows();
         update();
 
         std::stringstream ss;
@@ -554,6 +652,12 @@ Frontend::Frontend() {
         m_seed = seedSpinBox->value();
         update();
     });
+
+    vLayout->addWidget(new QLabel("Set colours"));
+    m_setColorsArea = new QScrollArea();
+    m_setColorsArea->setWidgetResizable(true);
+    m_setColorsArea->setMaximumHeight(250);
+    vLayout->addWidget(m_setColorsArea);
 
 
     update();

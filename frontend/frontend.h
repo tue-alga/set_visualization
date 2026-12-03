@@ -5,6 +5,9 @@
 #include <QComboBox>
 #include <QCheckBox>
 #include <QProgressDialog>
+#include <QScrollArea>
+
+#include <map>
 
 #include <atomic>
 #include <chrono>
@@ -31,6 +34,7 @@
 using namespace cartocrow;
 using namespace cartocrow::set_visualization;
 
+// The palette from which set colours are chosen.
 inline auto colors = color_palettes::tableau_20;
 
 class Frontend : public QMainWindow {
@@ -97,6 +101,19 @@ private:
 
 
     QCheckBox* m_layoutSupport;
+
+    // The colour of each set, by set name (set indices differ between m_ssRead, m_ss and m_ss_zone).
+    std::map<std::string, Color> m_setColors;
+    // The colours by set index of the drawn set system, shared with the paintings, which read them when painting.
+    std::shared_ptr<std::vector<Color>> m_drawColors = std::make_shared<std::vector<Color>>();
+    // The list of sets with their colours in the panel.
+    QScrollArea* m_setColorsArea;
+    // Gives every set of m_ssRead without a colour the first palette colour not used yet, largest set first.
+    void assignDefaultSetColors();
+    // Fills m_drawColors from m_setColors for the set system that is drawn.
+    void refreshDrawColors();
+    // Rebuilds the list of sets with a colour chooser each.
+    void rebuildSetColorRows();
 
     using KelpPainting = std::variant<
             std::shared_ptr<
@@ -291,19 +308,20 @@ private:
         double supportEdgeSpace = best.edgeSpace;
 
         m_setSystemGraph = ssg;
+        refreshDrawColors();
         auto bbox1 = ssg->bbox();
 
         // The paintings of the first two steps; updateKelpPaintings adds those of the later steps.
         m_otherPaintings = {
-            {std::make_shared<SetSystemGraphSimplePainting<Set_system>>(ssg, m_padding), "1. Graph layout"},
+            {std::make_shared<SetSystemGraphSimplePainting<Set_system>>(ssg, m_padding, 0, nullptr, std::nullopt, m_drawColors), "1. Graph layout"},
             {std::make_shared<SetSystemGraphSimplePainting<Set_system>>(support, m_padding, 0, best.supportInitialGA,
-                                                                        best.supportInitialEdges, colors), "2. Support"},
+                                                                        best.supportInitialEdges, m_drawColors), "2. Support"},
         };
         if (best.laidOutSupport) {
             auto& laidOut = best.laidOutSupport;
             m_otherPaintings.emplace_back(
                 std::make_shared<SetSystemGraphSimplePainting<Set_system>>(laidOut, m_padding, supportEdgeSpace, nullptr,
-                                                                           supportEdgeDrawings(*laidOut, laidOut->m_GA), colors),
+                                                                           supportEdgeDrawings(*laidOut, laidOut->m_GA), m_drawColors),
                 "3. Support layout");
         }
         m_supportRecomputed = best.laidOutSupport != nullptr;

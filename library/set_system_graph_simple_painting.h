@@ -67,13 +67,14 @@ private:
     std::shared_ptr<const ogdf::GraphAttributes> m_GA;
     // If set, these edges are drawn instead of the graph's, as one parallel line per set in the set's colour.
     std::optional<std::vector<SupportEdgeDrawing>> m_edges;
-    std::vector<Color> m_colors;
+    // The colour of each set, by set index; read only when painting, so it can change afterwards.
+    std::shared_ptr<const std::vector<Color>> m_colors;
 
 public:
     SetSystemGraphSimplePainting(std::shared_ptr<SetSystemGraph<Set_system>> ssg, double padding, double edgeSpace = 0,
                                  std::shared_ptr<const ogdf::GraphAttributes> GA = nullptr,
                                  std::optional<std::vector<SupportEdgeDrawing>> edges = std::nullopt,
-                                 std::vector<Color> colors = {}) :
+                                 std::shared_ptr<const std::vector<Color>> colors = nullptr) :
         m_ssg(ssg), m_padding(padding), m_edgeSpace(edgeSpace), m_GA(std::move(GA)), m_edges(std::move(edges)),
         m_colors(std::move(colors)) {};
 
@@ -112,7 +113,7 @@ public:
             for (const auto& d : *m_edges) {
                 for (size_t j = 0; j < d.sets.size(); ++j) {
                     double offset = (static_cast<double>(j) - (static_cast<double>(d.sets.size()) - 1) / 2) * width;
-                    renderer.setStroke(m_colors[d.sets[j] % m_colors.size()], width, true);
+                    renderer.setStroke((*m_colors)[d.sets[j] % m_colors->size()], width, true);
                     renderer.draw(offsetPolyline(d.polyline, offset));
                 }
             }
