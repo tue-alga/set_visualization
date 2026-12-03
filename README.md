@@ -2,9 +2,11 @@
 
 
 ## Dependencies
-We depend on CartoCrow/core.
+We depend on CartoCrow/core, OGDF and HOLA.
 
 * [core](https://github.com/cartocrow/core)
+* [OGDF](https://github.com/ogdf/ogdf)
+* [HOLA](https://github.com/shakfu/adaptagrams)
 
 Build and install the CartoCrow [core](https://github.com/cartocrow/core) following the instructions in the README. The core will then be installed in the directory you indicate using `-DCMAKE_INSTALL_PREFIX=<install-directory>`.
 
