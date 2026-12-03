@@ -1,10 +1,8 @@
-# Template Module
-
-Template repository for CartoCrow modules. This module contains only one simple function that uses CartoCrow as a demonstration. If you can compile and run this module on your machine, CartoCrow is installed correctly.
+# Drawing on Graphs to Visualize Sets
 
 
 ## Dependencies
-This module depends on the following modules:
+We depend on CartoCrow/core.
 
 * [core](https://github.com/cartocrow/core)
 
@@ -12,16 +10,14 @@ Build and install the CartoCrow [core](https://github.com/cartocrow/core) follow
 
 
 ## Compilation
-
 You can build this module like any CMake project. Tell CMake where the core is installed using `-DCartoCrow_DIR=<install-directory>/lib/cmake/CartoCrow`.
 
 
 ## Usage
-
-(When you expand this template into an actual module, add a description on how to run the module on some example data here.)
+See the `data` folder for the data.
 
 
 ## License
 
-Copyright (c) <years> <copyright holder>
+Copyright (c) 2026 TU Eindhoven.
 Licensed under the GPLv3.0 license. See LICENSE for details.
