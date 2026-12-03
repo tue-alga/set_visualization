@@ -126,6 +126,9 @@ private:
     // Paintings of the graph layout and the support, which do not depend on the kelp settings; re-added when
     // updateKelpPaintings recomputes the others.
     std::vector<std::pair<std::shared_ptr<GeometryPainting>, std::string>> m_otherPaintings;
+    // All paintings currently shown, in order, and the view box used to export them.
+    std::vector<std::pair<std::shared_ptr<GeometryPainting>, std::string>> m_allPaintings;
+    Box m_exportBox;
     ogdf::GraphAttributes m_supportGA;
     // Space the support's orthogonal layout keeps free around each edge (0 if none).
     double m_supportEdgeSpace = 0;

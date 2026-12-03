@@ -6,6 +6,7 @@
 #include "library/read_csv.h"
 
 #include <cartocrow/renderer/painting_renderer.h>
+#include <cartocrow/renderer/svg_renderer.h>
 #include <cartocrow/widgets/double_slider.h>
 
 #include <iostream>
@@ -170,12 +171,20 @@ void Frontend::updateKelpPaintings() {
 
         // GeometryWidget cannot remove a single painting, so clear it and add the other paintings again.
         m_renderer->clear();
-        for (const auto& [painting, paintingName] : m_otherPaintings) {
+        m_allPaintings = m_otherPaintings;
+        m_allPaintings.insert(m_allPaintings.end(), paintings.begin(), paintings.end());
+        for (const auto& [painting, paintingName] : m_allPaintings) {
             m_renderer->addPainting(painting, paintingName);
         }
-        for (const auto& [painting, paintingName] : paintings) {
-            m_renderer->addPainting(painting, paintingName);
-        }
+
+        // A view box around both the first layout and the support layout, with room for set names around them.
+        auto graphBox = std::visit([](auto& g) { return g->bbox(); }, m_setSystemGraph);
+        auto supportBox = sup->bbox();
+        double margin = 10 * m_padding;
+        m_exportBox = Box(std::min(graphBox.xmin(), supportBox.xmin()) - margin,
+                          std::min(graphBox.ymin(), supportBox.ymin()) - margin,
+                          std::max(graphBox.xmax(), supportBox.xmax()) + margin,
+                          std::max(graphBox.ymax(), supportBox.ymax()) + margin);
         m_renderer->repaint();
         }, m_setSystemGraphSupport);
 }
@@ -197,6 +206,29 @@ Frontend::Frontend() {
 
     auto* loadFileButton = new QPushButton("Load file");
     vLayout->addWidget(loadFileButton);
+
+    // Saves each painting in its own SVG file, all with the same view box, so that they line up.
+    auto* exportButton = new QPushButton("Export all paintings as SVG");
+    vLayout->addWidget(exportButton);
+    connect(exportButton, &QPushButton::clicked, [this]() {
+        QString dir = QFileDialog::getExistingDirectory(this, tr("Select output folder"), ".");
+        if (dir.isEmpty()) return;
+        for (const auto& [painting, paintingName] : m_allPaintings) {
+            // "3a. Gap-closing edges" becomes "3a-gap-closing-edges.svg".
+            std::string fileName;
+            for (char c : paintingName) {
+                if (std::isalnum(static_cast<unsigned char>(c))) {
+                    fileName += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                } else if (c == '\'') {
+                    fileName += "p";
+                } else if (!fileName.empty() && fileName.back() != '-') {
+                    fileName += '-';
+                }
+            }
+            SvgRenderer renderer(painting, paintingName);
+            renderer.save(std::filesystem::path(dir.toStdString()) / (fileName + ".svg"), m_exportBox);
+        }
+    });
 
     connect(loadFileButton, &QPushButton::clicked, [this, loadFileButton]() {
         QString startDir = ".";
