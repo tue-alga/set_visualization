@@ -2,7 +2,7 @@
 .vs/
 .vscode/
 build*/
-data/
+all_data/
 dev_notes/
 doc/out/
 doc/tags/
